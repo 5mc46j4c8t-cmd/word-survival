@@ -1,0 +1,2694 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="apple-mobile-web-app-title" content="WORD SNIPE" />
+  <meta name="theme-color" content="#0f1f1a" />
+  <title>WORD SNIPE - ワードスナイプ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;900&family=Noto+Sans+JP:wght@500;700;900&family=Playfair+Display:wght@700;900&family=Shippori+Mincho:wght@700;800&display=swap" rel="stylesheet">
+  <!-- Firebase JS SDK v10 compat -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <style>
+    :root {
+      --bg-deep: #0f1f1a;
+      --bg-mid: #152922;
+      --bg-darkest: #08120f;
+      --card-back: #1b2429;
+      --card-front: #f6f1e3;
+      --ink-dark: #1a1d20;
+      --gold: #d9b15f;
+      --crimson: #d94b4b;
+      --p0: #e05252;
+      --p1: #4a8fe7;
+      --p2: #e0a83b;
+      --p3: #3cb878;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    input, textarea {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: var(--bg-darkest);
+      color: var(--card-front);
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      touch-action: manipulation;
+    }
+
+    .font-serif-title {
+      font-family: 'Playfair Display', 'Shippori Mincho', serif;
+    }
+
+    /* 探偵テーブル背景（深い濃緑フェルト質感） */
+    .table-bg {
+      background:
+        radial-gradient(circle at 50% 18%, rgba(28, 66, 53, 0.92) 0%, #0f1f1a 52%, #08120f 100%);
+    }
+
+    /* =========================================================================
+     * 1. 厳格な画面・モーダル表示制御
+     * ========================================================================= */
+    .screen {
+      display: none;
+      pointer-events: none;
+    }
+
+    .screen.active {
+      display: flex;
+      pointer-events: auto;
+    }
+
+    .modal-overlay {
+      display: none;
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+    }
+
+    .modal-overlay.active {
+      display: flex;
+      pointer-events: auto;
+    }
+
+    .is-hidden {
+      display: none !important;
+    }
+
+    /* フルスクリーン・スクロール可能画面（タイトル・ロビー・ワード登録） */
+    #title-screen,
+    #lobby-screen,
+    #setup-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      width: 100%;
+      height: 100dvh;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: max(12px, env(safe-area-inset-top, 0px)) 14px calc(24px + env(safe-area-inset-bottom, 0px));
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .panel-card {
+      margin: auto 0;
+      width: 100%;
+      max-width: 416px;
+      background: rgba(13, 30, 24, 0.96);
+      border: 1px solid rgba(217, 177, 95, 0.42);
+      border-radius: 22px;
+      padding: 18px 16px;
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.75), inset 0 0 0 1px rgba(217, 177, 95, 0.12);
+    }
+
+    /* =========================================================================
+     * 2. メインゲーム画面（100dvh 固定・スクロールなし）
+     * ========================================================================= */
+    #game-screen {
+      width: 100%;
+      max-width: 460px;
+      height: 100dvh;
+      max-height: 100dvh;
+      margin: 0 auto;
+      flex-direction: column;
+      position: relative;
+      z-index: 50;
+      overflow: hidden;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      border-left: 1px solid rgba(217, 177, 95, 0.14);
+      border-right: 1px solid rgba(217, 177, 95, 0.14);
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.85);
+    }
+
+    #players-arena {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+      overflow: hidden;
+      padding: 4px 8px;
+    }
+
+    #opponents-area {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      overflow: hidden;
+    }
+
+    /* プレイヤー枠（手番ハイライト） */
+    .player-panel {
+      border-radius: 10px;
+      padding: 4px 8px;
+      border: 1.5px solid rgba(217, 177, 95, 0.28);
+      background: rgba(11, 26, 20, 0.86);
+      transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+    }
+
+    .player-panel.is-self {
+      padding: 5px 9px;
+      background: rgba(18, 43, 34, 0.92);
+      border-color: rgba(217, 177, 95, 0.5);
+    }
+
+    .player-panel.is-turn {
+      border-color: var(--gold) !important;
+      box-shadow: 0 0 12px rgba(217, 177, 95, 0.45), inset 0 0 0 1px rgba(255, 245, 210, 0.25);
+      background: rgba(23, 54, 42, 0.96);
+    }
+
+    .player-panel.is-dead {
+      background: rgba(8, 17, 14, 0.62);
+      border-color: rgba(217, 75, 75, 0.45);
+      opacity: 0.68;
+    }
+
+    /* =========================================================================
+     * 3. 3Dフリップ文字カード（裏面＝チャコール×金、表面＝アイボリー×インク）
+     * ========================================================================= */
+    .word-row {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 3px;
+      width: 100%;
+    }
+
+    /* 相手カード高さ：最大4人・8文字でも1画面に収まる設計 */
+    .letter-slot {
+      flex: 1;
+      max-width: 40px;
+      height: clamp(24px, 3.6dvh, 34px);
+      perspective: 600px;
+      position: relative;
+    }
+
+    /* 自分のカード枠：相手より少し大きく */
+    .letter-slot.self-slot {
+      max-width: 44px;
+      height: clamp(30px, 4.5dvh, 40px);
+    }
+
+    /* 登録画面プレビュー用 */
+    .letter-slot.preview-slot {
+      max-width: 44px;
+      height: 46px;
+    }
+
+    .letter-inner {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .letter-slot.is-open .letter-inner {
+      transform: rotateY(180deg);
+    }
+
+    .letter-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      overflow: hidden;
+    }
+
+    .letter-back {
+      background: linear-gradient(155deg, #232d35 0%, #161d22 100%);
+      border: 1.5px solid rgba(217, 177, 95, 0.65);
+      box-shadow: inset 0 0 0 1px rgba(217, 177, 95, 0.14), 0 2px 4px rgba(0, 0, 0, 0.45);
+      color: rgba(217, 177, 95, 0.42);
+      font-size: clamp(11px, 3.1vw, 15px);
+    }
+
+    .letter-back::before {
+      content: '';
+      position: absolute;
+      inset: 2px;
+      border: 1px solid rgba(217, 177, 95, 0.18);
+      border-radius: 4px;
+      pointer-events: none;
+    }
+
+    /* 自分の未公開カードは文字が薄く見える */
+    .letter-back.self-peek {
+      color: rgba(246, 241, 227, 0.42);
+      font-size: clamp(14px, 4vw, 18px);
+    }
+
+    .letter-front {
+      transform: rotateY(180deg);
+      background: linear-gradient(160deg, #faf6ec 0%, #f1e8d4 100%);
+      border: 1.5px solid var(--gold);
+      color: var(--ink-dark);
+      font-size: clamp(13px, 3.5vw, 17px);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 2px 5px rgba(0, 0, 0, 0.4);
+    }
+
+    .letter-slot.self-slot .letter-front {
+      font-size: clamp(15px, 4vw, 19px);
+    }
+
+    .letter-slot.penalty-flash .letter-front {
+      animation: penaltyGlow 1.1s ease-out;
+      border-color: var(--crimson);
+    }
+
+    @keyframes penaltyGlow {
+      0% { box-shadow: 0 0 18px 4px rgba(217, 75, 75, 0.95); background: #fee2e2; }
+      50% { box-shadow: 0 0 12px 2px rgba(217, 75, 75, 0.7); }
+      100% { box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4); background: linear-gradient(160deg, #faf6ec 0%, #f1e8d4 100%); }
+    }
+
+    .elim-stamp {
+      font-family: 'Playfair Display', serif;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      border: 1.5px solid #ef4444;
+      color: #fca5a5;
+      background: rgba(127, 29, 29, 0.72);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 9px;
+      transform: rotate(-3deg);
+    }
+
+    /* =========================================================================
+     * 4. 50音キーボード（10列×5行・ゼロスクロール最適化）
+     * ========================================================================= */
+    #action-dock {
+      flex-shrink: 0;
+      padding: 5px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .kana-grid {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 3px;
+    }
+
+    .kana-key {
+      position: relative;
+      height: clamp(27px, 4.0dvh, 36px);
+      border-radius: 6px;
+      background: rgba(27, 36, 41, 0.94);
+      border: 1px solid rgba(217, 177, 95, 0.34);
+      color: var(--card-front);
+      font-size: clamp(12px, 3.3vw, 15px);
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.08s, background 0.12s, border-color 0.12s;
+    }
+
+    /* 画面高700px以下（iPhone SE等）向けの自動圧縮 */
+    @media (max-height: 700px) {
+      #players-arena { gap: 3px; padding: 3px 6px; }
+      #opponents-area { gap: 3px; }
+      .player-panel { padding: 3px 6px; }
+      .player-panel.is-self { padding: 4px 7px; }
+      .letter-slot { height: 23px; }
+      .letter-slot.self-slot { height: 28px; }
+      .kana-key { height: 25px; font-size: 12px; }
+      #action-dock { padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px)); }
+    }
+
+    .kana-key:active:not(:disabled) { transform: scale(0.92); }
+
+    .kana-key.selected {
+      background: linear-gradient(180deg, #e7c673 0%, #c49b3f 100%);
+      color: #14181b;
+      border-color: #fff6d1;
+      box-shadow: 0 0 10px rgba(217, 177, 95, 0.75);
+      z-index: 2;
+    }
+
+    .kana-key.used {
+      background: rgba(12, 22, 18, 0.55);
+      border-color: rgba(148, 163, 184, 0.14);
+      color: rgba(148, 163, 184, 0.28);
+      cursor: not-allowed;
+      text-decoration: line-through;
+    }
+
+    .kana-key .self-warn-dot {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background-color: #ef4444;
+      box-shadow: 0 0 4px rgba(239, 68, 68, 0.9);
+      pointer-events: none;
+    }
+
+    /* =========================================================================
+     * 5. body直下の独立オーバーレイ群
+     * ========================================================================= */
+    #fx-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5500;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    #cover-overlay { z-index: 6000; }
+    #confetti-canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 7000; }
+    #rules-modal { z-index: 8000; }
+    #settings-modal { z-index: 8200; }
+    #menu-modal { z-index: 8500; }
+    #win-modal { z-index: 9999; }
+
+    #toast-box {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10000;
+      pointer-events: none;
+      transition: opacity 0.25s, transform 0.25s;
+    }
+
+    .call-cutin {
+      background: radial-gradient(circle, rgba(21, 48, 38, 0.96) 0%, rgba(10, 22, 18, 0.97) 100%);
+      border: 2px solid var(--gold);
+      border-radius: 20px;
+      padding: 16px 34px;
+      text-align: center;
+      box-shadow: 0 0 40px rgba(217, 177, 95, 0.45);
+      animation: popInOut 0.85s ease-out forwards;
+    }
+
+    @keyframes popInOut {
+      0% { transform: scale(0.65); opacity: 0; }
+      20% { transform: scale(1.06); opacity: 1; }
+      78% { transform: scale(1); opacity: 1; }
+      100% { transform: scale(1.12); opacity: 0; }
+    }
+
+    .snipe-stage {
+      width: 100%;
+      max-width: 340px;
+      background: rgba(12, 16, 20, 0.95);
+      border: 2px solid var(--crimson);
+      border-radius: 20px;
+      padding: 20px 18px;
+      text-align: center;
+      box-shadow: 0 0 45px rgba(217, 75, 75, 0.55);
+      animation: snipeEnter 0.25s ease-out;
+    }
+
+    @keyframes snipeEnter {
+      from { transform: scale(0.85); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    .crosshair-spin { animation: spinSlow 2.2s linear infinite; }
+    @keyframes spinSlow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="table-bg">
+
+  <!-- ==================== 1. タイトル画面 ==================== -->
+  <section id="title-screen" class="screen active table-bg" aria-label="タイトル画面">
+    <div class="panel-card">
+      <!-- 接続ステータス & 設定 -->
+      <div class="flex items-center justify-between mb-2.5">
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1b2429] border border-[#d9b15f]/35 text-[10px] font-bold text-[#f6f1e3]">
+          <span id="fb-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="fb-status-text">オンライン接続中...</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="openSettingsModal()" class="w-8 h-8 rounded-lg bg-[#1b2429] border border-[#d9b15f]/35 text-[#f6f1e3] text-xs flex items-center justify-center active:scale-95" title="サウンド設定">⚙</button>
+          <button type="button" onclick="openRulesModal()" class="h-8 px-2.5 rounded-lg bg-[#1b2429] border border-[#d9b15f]/35 text-[#f6f1e3] text-[11px] font-bold active:scale-95">ルール</button>
+        </div>
+      </div>
+
+      <!-- タイトルロゴ -->
+      <div class="text-center mb-3.5">
+        <h1 class="font-serif-title text-3xl font-black tracking-wider text-[#f6f1e3]">
+          WORD <span class="text-[#d9b15f]">SNIPE</span>
+        </h1>
+        <p class="text-[11px] text-[#d9b15f]/85 tracking-widest mt-0.5">言葉をめくり、正体を撃ち抜け。</p>
+      </div>
+
+      <!-- Firebaseエラー枠 -->
+      <div id="fb-error-box" class="is-hidden mb-3 p-2.5 rounded-xl bg-rose-950/80 border border-rose-500/50 text-[11px] text-rose-200 leading-relaxed"></div>
+
+      <!-- モード切替タブ -->
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#08120f] border border-[#d9b15f]/30 mb-3">
+        <button type="button" id="tab-online" onclick="switchTitleTab('online')" class="py-2 rounded-xl text-xs font-black transition bg-[#d9b15f]/25 border border-[#d9b15f] text-[#f6f1e3]">
+          オンライン対戦
+        </button>
+        <button type="button" id="tab-offline" onclick="switchTitleTab('offline')" class="py-2 rounded-xl text-xs font-bold transition text-slate-400">
+          オフライン (1台)
+        </button>
+      </div>
+
+      <!-- タブ1: オンライン対戦パネル -->
+      <div id="panel-online" class="space-y-3">
+        <!-- 前回の部屋に復帰バナー -->
+        <div id="rejoin-banner" class="is-hidden p-3 rounded-2xl bg-[#18352a] border border-[#d9b15f]/65 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-[10px] font-bold text-[#d9b15f]">前回の部屋が見つかりました</div>
+            <div id="rejoin-room-label" class="text-xs font-black text-[#f6f1e3] truncate">部屋 XXXX に復帰</div>
+          </div>
+          <button type="button" onclick="rejoinSavedRoom()" class="shrink-0 px-3 py-2 rounded-xl bg-[#d9b15f] text-[#14181b] font-black text-xs shadow active:scale-95">
+            復帰する
+          </button>
+        </div>
+
+        <div class="bg-[#08120f]/80 border border-[#d9b15f]/25 rounded-2xl p-3.5 space-y-3">
+          <div>
+            <label class="block text-[11px] font-bold text-[#d9b15f] mb-1">プレイヤー名（最大8文字）</label>
+            <input id="online-name-input" type="text" maxlength="8" placeholder="あなたの名前" class="w-full px-3 py-2.5 rounded-xl bg-[#1b2429] border border-[#d9b15f]/40 text-sm font-bold text-[#f6f1e3] outline-none focus:border-[#d9b15f]" />
+          </div>
+
+          <button type="button" id="btn-create-room" onclick="createOnlineRoom()" class="w-full py-3 rounded-xl bg-gradient-to-r from-[#e7c673] via-[#d9b15f] to-[#b89235] text-[#14181b] font-black text-sm shadow-lg active:scale-95 transition">
+            部屋を作る
+          </button>
+
+          <div class="flex items-center gap-2 text-[10px] text-slate-400 font-bold">
+            <div class="flex-1 h-px bg-[#d9b15f]/25"></div>
+            <span>または4桁コードで参加</span>
+            <div class="flex-1 h-px bg-[#d9b15f]/25"></div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <input id="join-code-input" type="text" maxlength="4" placeholder="4桁コード" class="w-32 px-3 py-2.5 rounded-xl bg-[#1b2429] border border-[#d9b15f]/40 text-center text-sm font-black tracking-widest uppercase text-[#d9b15f] outline-none focus:border-[#d9b15f]" />
+            <button type="button" id="btn-join-room" onclick="joinOnlineRoom()" class="flex-1 py-2.5 rounded-xl bg-[#1b2429] border border-[#d9b15f]/55 text-[#f6f1e3] font-black text-sm active:scale-95 transition">
+              参加する
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- タブ2: オフライン (1台テスト) パネル -->
+      <div id="panel-offline" class="is-hidden space-y-3">
+        <div class="space-y-3 bg-[#08120f]/80 border border-[#d9b15f]/25 rounded-2xl p-3.5">
+          <div>
+            <label class="block text-[11px] font-bold text-[#d9b15f] mb-1.5">プレイ人数</label>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button type="button" id="btn-cnt-2" onclick="setOfflinePlayerCount(2)" class="py-2 rounded-xl text-xs font-bold border transition active:scale-95">2人</button>
+              <button type="button" id="btn-cnt-3" onclick="setOfflinePlayerCount(3)" class="py-2 rounded-xl text-xs font-bold border transition active:scale-95">3人</button>
+              <button type="button" id="btn-cnt-4" onclick="setOfflinePlayerCount(4)" class="py-2 rounded-xl text-xs font-bold border transition active:scale-95">4人</button>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-[#d9b15f] mb-1.5">プレイヤー名</label>
+            <div id="offline-name-inputs" class="grid grid-cols-2 gap-1.5"></div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-[11px] font-bold text-[#d9b15f]">お題</label>
+              <button type="button" onclick="pickRandomOfflineTheme()" class="px-2.5 py-0.5 rounded-lg bg-[#d9b15f]/20 border border-[#d9b15f]/50 text-[#f6f1e3] text-[10.5px] font-bold active:scale-95">
+                🎲 ランダムお題
+              </button>
+            </div>
+            <input id="offline-theme-input" type="text" maxlength="16" value="食べ物" placeholder="お題を入力" class="w-full px-3 py-2 rounded-xl bg-[#1b2429] border border-[#d9b15f]/40 text-sm font-bold text-[#f6f1e3] outline-none focus:border-[#d9b15f]" />
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-[#d9b15f] mb-1.5">文字数（全員固定）</label>
+            <div id="offline-len-buttons" class="grid grid-cols-6 gap-1"></div>
+          </div>
+
+          <div class="flex items-center justify-between bg-[#1b2429]/80 border border-[#d9b15f]/25 rounded-xl px-3 py-2">
+            <div>
+              <div class="text-xs font-bold text-[#f6f1e3]">覗き見防止カバー</div>
+              <div class="text-[10px] text-slate-400">OFFで1人テストプレイが快適</div>
+            </div>
+            <button type="button" id="btn-privacy-toggle" onclick="togglePrivacySetting()" class="w-11 h-6 rounded-full bg-slate-600 relative transition-colors shrink-0">
+              <span id="privacy-knob" class="block w-5 h-5 rounded-full bg-[#f6f1e3] shadow absolute top-0.5 left-0.5 transition-transform"></span>
+            </button>
+          </div>
+        </div>
+
+        <button type="button" onclick="startOfflineSetup()" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#e7c673] via-[#d9b15f] to-[#b89235] text-[#14181b] font-black text-sm tracking-wider shadow-lg active:scale-95 transition">
+          オフライン対戦を開始
+        </button>
+      </div>
+
+      <!-- BGM / SE クイックトグル -->
+      <div class="grid grid-cols-2 gap-2 mt-3">
+        <button type="button" id="title-bgm-btn" onclick="toggleBgm()" class="py-2 rounded-xl bg-[#1b2429] border border-[#d9b15f]/40 text-[#f6f1e3] text-xs font-bold active:scale-95">
+          BGM: ON
+        </button>
+        <button type="button" id="title-se-btn" onclick="toggleSe()" class="py-2 rounded-xl bg-[#1b2429] border border-[#d9b15f]/40 text-[#f6f1e3] text-xs font-bold active:scale-95">
+          SE: ON
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 2. オンライン待機ロビー画面 ==================== -->
+  <section id="lobby-screen" class="screen table-bg" aria-label="待機ロビー">
+    <div class="panel-card">
+      <div class="flex items-center justify-between mb-3">
+        <span class="px-2.5 py-0.5 rounded-full bg-[#1b2429] border border-[#d9b15f]/45 text-[#d9b15f] text-[10px] font-black tracking-widest">
+          ONLINE LOBBY
+        </span>
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="openSettingsModal()" class="w-8 h-8 rounded-lg bg-[#1b2429] border border-[#d9b15f]/35 text-[#f6f1e3] text-xs flex items-center justify-center active:scale-95">⚙</button>
+          <button type="button" onclick="openRulesModal()" class="h-8 px-2.5 rounded-lg bg-[#1b2429] border border-[#d9b15f]/35 text-[#f6f1e3] text-[11px] font-bold active:scale-95">ルール</button>
+        </div>
+      </div>
+
+      <!-- 部屋コード & 招待URL -->
+      <div class="bg-[#08120f]/90 border border-[#d9b15f]/35 rounded-2xl p-3.5 text-center mb-3.5">
+        <div class="text-[10.5px] font-bold text-slate-400 mb-0.5">ルームコード</div>
+        <div id="lobby-room-code" class="font-serif-title text-4xl font-black tracking-[0.22em] text-[#d9b15f] mb-2.5">----</div>
+        <button type="button" onclick="copyInviteUrl()" class="w-full py-2.5 rounded-xl bg-[#1b2429] border border-[#d9b15f]/55 text-[#f6f1e3] font-black text-xs active:scale-95 transition">
+          招待URLをコピーして友達に送る
+        </button>
+      </div>
+
+      <!-- 参加者リスト -->
+      <div class="mb-3.5">
+        <div class="flex items-center justify-between text-xs font-bold text-[#d9b15f] mb-1.5">
+          <span>参加プレイヤー</span>
+          <span id="lobby-count-label">1 / 4人</span>
+        </div>
+        <div id="lobby-players-list" class="space-y-1.5"></div>
+      </div>
+
+      <!-- お題＆文字数設定（ホストは編集可・ゲストは閲覧のみ） -->
+      <div class="bg-[#08120f]/80 border border-[#d9b15f]/25 rounded-2xl p-3 mb-3.5 space-y-2.5">
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-[11px] font-bold text-[#d9b15f]">お題</label>
+            <button type="button" id="btn-lobby-random-theme" onclick="pickRandomLobbyTheme()" class="px-2 py-0.5 rounded-lg bg-[#d9b15f]/20 border border-[#d9b15f]/50 text-[#f6f1e3] text-[10px] font-bold active:scale-95">
+              🎲 ランダムお題
+            </button>
+          </div>
+          <input id="lobby-theme-input" type="text" maxlength="16" oninput="onLobbyThemeChange(this.value)" class="w-full px-3 py-2 rounded-xl bg-[#1b2429] border border-[#d9b15f]/40 text-sm font-bold text-[#f6f1e3] outline-none focus:border-[#d9b15f] disabled:opacity-70" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-[#d9b15f] mb-1">文字数（3〜8文字）</label>
+          <div id="lobby-len-buttons" class="grid grid-cols-6 gap-1"></div>
+        </div>
+      </div>
+
+      <!-- ホスト操作 / ゲスト待機 -->
+      <div id="lobby-host-controls" class="space-y-1.5">
+        <button type="button" id="btn-lobby-start" onclick="moveOnlineToRegister()" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#e7c673] via-[#d9b15f] to-[#b89235] text-[#14181b] font-black text-sm shadow-lg active:scale-95 transition disabled:opacity-40 disabled:cursor-not-allowed">
+          ワード登録へ進む
+        </button>
+        <p class="text-[10.5px] text-center text-slate-400">2〜4人で開始できます</p>
+      </div>
+      <div id="lobby-guest-wait" class="is-hidden py-3 px-4 rounded-xl bg-[#1b2429] border border-[#d9b15f]/30 text-center text-xs font-bold text-[#f6f1e3]">
+        ホストが開始するのを待っています...
+      </div>
+
+      <button type="button" onclick="leaveOnlineRoom()" class="w-full mt-3 py-2.5 rounded-xl bg-[#1b2429] border border-slate-700 text-slate-300 font-bold text-xs active:scale-95">
+        退室する
+      </button>
+    </div>
+  </section>
+
+  <!-- ==================== 3. 秘密ワード登録画面（オンライン同時 / オフライン順次） ==================== -->
+  <section id="setup-screen" class="screen table-bg" aria-label="秘密ワード登録">
+    <div class="panel-card">
+      <div class="flex items-center justify-between mb-3">
+        <span id="setup-progress-badge" class="px-2.5 py-0.5 rounded-full bg-[#1b2429] border border-[#d9b15f]/45 text-[#d9b15f] text-[10.5px] font-bold">
+          WORD REGISTER
+        </span>
+        <button type="button" onclick="exitToTitle()" class="text-[11px] font-bold text-slate-400 hover:text-white px-2 py-1">
+          タイトルへ戻る
+        </button>
+      </div>
+
+      <div class="text-center mb-3.5">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#08120f] border border-[#d9b15f]/40 text-xs font-bold text-[#d9b15f] mb-2">
+          <span>お題：<strong id="setup-theme-label" class="text-[#f6f1e3]">食べ物</strong></span>
+          <span class="opacity-40">|</span>
+          <span><strong id="setup-len-label" class="text-[#f6f1e3]">5</strong>文字</span>
+        </div>
+        <div class="flex items-center justify-center gap-2">
+          <span id="setup-player-dot" class="w-4 h-4 rounded-full border border-white/60"></span>
+          <h2 id="setup-player-name" class="font-serif-title text-xl font-black text-[#f6f1e3]">あなたの秘密ワード</h2>
+        </div>
+        <p id="setup-sub-desc" class="text-[11px] text-slate-300 mt-0.5">他の人に見られないように入力してください</p>
+      </div>
+
+      <!-- オンライン時：全員の登録状況リアルタイム表示 -->
+      <div id="setup-online-status" class="is-hidden mb-3 bg-[#08120f]/80 border border-[#d9b15f]/25 rounded-xl p-2.5">
+        <div class="text-[10px] font-bold text-[#d9b15f] mb-1.5">全員の登録状況</div>
+        <div id="setup-status-list" class="grid grid-cols-2 gap-1.5"></div>
+      </div>
+
+      <!-- リアルタイムカードプレビュー -->
+      <div class="bg-[#08120f]/80 border border-[#d9b15f]/30 rounded-2xl p-3 mb-3">
+        <div id="setup-preview-row" class="word-row mb-2"></div>
+        <div id="setup-validation-msg" class="text-center text-[11px] font-bold text-[#d9b15f]">
+          ひらがな・カタカナ・ーで入力してください
+        </div>
+      </div>
+
+      <!-- 入力欄＋おまかせ入力 -->
+      <div id="setup-input-controls" class="space-y-2.5 mb-3">
+        <input id="setup-word-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="ここに入力..." oninput="onSetupWordInput(this.value)" class="w-full px-3.5 py-2.5 rounded-xl bg-[#1b2429] border border-[#d9b15f]/50 text-center text-lg font-black tracking-widest text-[#f6f1e3] outline-none focus:border-[#d9b15f]" />
+        <button type="button" onclick="fillRandomTestWord()" class="w-full py-2 rounded-xl bg-[#1b2429] border border-[#d9b15f]/40 text-[#d9b15f] text-xs font-bold active:scale-95 transition">
+          🎲 おまかせ入力（テスト用）
+        </button>
+        <button type="button" id="btn-setup-confirm" onclick="confirmPlayerWord()" disabled class="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#e7c673] via-[#d9b15f] to-[#b89235] text-[#14181b] font-black text-sm tracking-wider shadow-lg active:scale-95 transition disabled:opacity-35 disabled:cursor-not-allowed">
+          登録する
+        </button>
+      </div>
+
+      <!-- オンライン時：登録完了後の待機表示 -->
+      <div id="setup-waiting-box" class="is-hidden py-3 px-4 rounded-xl bg-[#18352a] border border-[#d9b15f]/50 text-center space-y-2 mb-2">
+        <div class="text-xs font-black text-[#f6f1e3]">✓ 登録完了！他のプレイヤーを待っています...</div>
+        <button type="button" id="btn-force-start" onclick="hostStartPlaying()" class="is-hidden w-full py-2.5 rounded-xl bg-[#d9b15f] text-[#14181b] font-black text-xs active:scale-95">
+          ゲームを開始する
+        </button>
+      </div>
+
+      <p class="text-[10px] text-center text-slate-400 leading-relaxed">
+        ※小文字(ゃゅょっ等)は大文字に変換／濁点・半濁点は清音と同一判定
+      </p>
+    </div>
+  </section>
+
+  <!-- ==================== 4. メインゲーム画面 (100dvh 固定・席順完全固定) ==================== -->
+  <div id="game-screen" class="screen table-bg">
+    <!-- コンパクトヘッダー -->
+    <header class="shrink-0 h-10 px-2.5 border-b border-[#d9b15f]/25 bg-[#08120f]/88 flex items-center justify-between gap-1.5">
+      <div class="min-w-0 flex items-center gap-1.5">
+        <span id="hdr-room-badge" class="text-[9.5px] font-black px-1.5 py-0.5 rounded bg-[#d9b15f]/20 border border-[#d9b15f]/45 text-[#d9b15f] shrink-0">お題</span>
+        <span id="hdr-theme" class="text-xs font-black text-[#f6f1e3] truncate">食べ物</span>
+        <span id="hdr-meta" class="text-[10px] font-bold text-slate-400 shrink-0">(5文字 / T1)</span>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <button type="button" id="hdr-bgm-btn" onclick="toggleBgm()" class="h-7 px-1.5 rounded-lg bg-[#1b2429] border border-[#d9b15f]/35 text-[#d9b15f] text-[10px] font-black active:scale-95" title="BGM切替">BGM</button>
+        <button type="button" onclick="openRulesModal()" class="w-7 h-7 rounded-lg bg-[#1b2429] border border-[#d9b15f]/35 text-[#f6f1e3] text-xs font-black flex items-center justify-center active:scale-95" title="ルール">?</button>
+        <button type="button" onclick="openSettingsModal()" class="w-7 h-7 rounded-lg bg-[#1b2429] border border-[#d9b15f]/35 text-[#f6f1e3] text-xs flex items-center justify-center active:scale-95" title="サウンド設定">⚙</button>
+        <button type="button" onclick="openMenuModal()" class="w-7 h-7 rounded-lg bg-[#1b2429] border border-[#d9b15f]/35 text-[#f6f1e3] text-xs flex items-center justify-center active:scale-95" title="メニュー">↺</button>
+      </div>
+    </header>
+
+    <!-- 1行イベントログティッカー -->
+    <div class="shrink-0 px-2.5 pt-1">
+      <div id="log-bar" class="w-full h-6 px-2.5 rounded-md bg-[#08120f]/85 border border-[#d9b15f]/25 text-[10.5px] font-bold text-[#f6f1e3] truncate flex items-center justify-center">
+        ゲーム開始！
+      </div>
+    </div>
+
+    <!-- 全プレイヤーカード一覧（席順完全固定・スクロールなし） -->
+    <main id="players-arena">
+      <section id="opponents-area"></section>
+      <section id="self-area"></section>
+    </main>
+
+    <!-- アクションパネル（1文字コール / 狙い撃ち 2タブ） -->
+    <footer id="action-dock" class="bg-[#08120f]/95 border-t border-[#d9b15f]/35">
+      <!-- 決着後・盤面確認モード用バー -->
+      <div id="inspect-win-bar" class="is-hidden py-1">
+        <button type="button" onclick="reopenWinModal()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#e7c673] to-[#c49b3f] text-[#14181b] font-black text-xs shadow-lg active:scale-95">
+          結果画面を再表示する
+        </button>
+      </div>
+
+      <!-- オンライン時：他人のターン待機表示 -->
+      <div id="wait-turn-bar" class="is-hidden py-2">
+        <div class="w-full py-3 px-3 rounded-xl bg-[#1b2429]/90 border border-[#d9b15f]/35 text-center">
+          <div id="wait-turn-text" class="text-xs font-black text-[#d9b15f]">〇〇のターン…</div>
+          <div class="text-[10px] text-slate-400 mt-0.5">相手の行動を待っています</div>
+        </div>
+      </div>
+
+      <!-- 自分の手番操作パネル -->
+      <div id="play-controls">
+        <div class="grid grid-cols-2 gap-1.5 mb-1.5">
+          <button type="button" id="tab-btn-call" onclick="switchActionTab('call')" class="py-1.5 rounded-lg text-xs font-black border transition">
+            1文字コール
+          </button>
+          <button type="button" id="tab-btn-snipe" onclick="switchActionTab('snipe')" class="py-1.5 rounded-lg text-xs font-black border transition">
+            🎯 狙い撃ち
+          </button>
+        </div>
+
+        <!-- タブ1: 50音キーボード -->
+        <div id="panel-call">
+          <div id="kana-keyboard" class="kana-grid mb-1.5"></div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10px] text-slate-400 flex items-center gap-1 shrink-0">
+              <span class="inline-block w-2 h-2 rounded-full bg-red-500"></span>赤点＝自爆注意
+            </span>
+            <button type="button" id="btn-confirm-call" onclick="executeLetterCall()" disabled class="flex-1 py-2 rounded-xl bg-gradient-to-r from-[#e7c673] to-[#c49b3f] text-[#14181b] font-black text-xs shadow active:scale-95 transition disabled:opacity-35 disabled:cursor-not-allowed">
+              文字を選んでください
+            </button>
+          </div>
+        </div>
+
+        <!-- タブ2: 狙い撃ち（スナイプ） -->
+        <div id="panel-snipe" class="is-hidden space-y-2 py-0.5">
+          <div>
+            <div class="text-[10.5px] font-bold text-[#d9b15f] mb-1">ターゲットを選択</div>
+            <div id="snipe-target-list" class="flex gap-1.5"></div>
+          </div>
+          <div id="snipe-hint-preview" class="text-center text-[11px] text-slate-300 bg-[#1b2429]/75 border border-[#d9b15f]/25 rounded-lg py-1 px-2">
+            ターゲットを選ぶと現在のヒントが表示されます
+          </div>
+          <div class="flex gap-1.5">
+            <input id="snipe-word-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="推理した言葉を入力..." oninput="onSnipeInput(this.value)" class="flex-1 px-3 py-2 rounded-xl bg-[#1b2429] border border-[#d94b4b]/60 text-sm font-black tracking-widest text-[#f6f1e3] outline-none focus:border-[#d94b4b]" />
+            <button type="button" id="btn-confirm-snipe" onclick="executeSnipe()" disabled class="px-4 py-2 rounded-xl bg-gradient-to-r from-[#d94b4b] to-[#b02a2a] text-white font-black text-xs shadow active:scale-95 transition disabled:opacity-35 disabled:cursor-not-allowed">
+              撃つ！
+            </button>
+          </div>
+          <div class="text-[10px] text-center text-rose-300/90">
+            外すとペナルティで自分の未公開カードが1枚開きます
+          </div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ==================== 5. body直下の独立オーバーレイ群 ==================== -->
+  <div id="fx-overlay"></div>
+
+  <!-- 覗き見防止カバー（オフライン用） -->
+  <div id="cover-overlay" class="modal-overlay bg-[#08120f]/96 backdrop-blur-md flex-col items-center justify-center p-6 text-center">
+    <div id="cover-subtitle" class="text-[11px] font-bold tracking-[0.2em] text-[#d9b15f] mb-2">NEXT TURN</div>
+    <div id="cover-badge" class="w-14 h-14 rounded-full border-2 border-[#f6f1e3] flex items-center justify-center text-2xl font-black mb-3 shadow-lg"></div>
+    <h2 id="cover-title" class="font-serif-title text-2xl font-black text-[#f6f1e3] mb-2">プレイヤー1 の番</h2>
+    <p id="cover-desc" class="text-xs text-slate-300 mb-6">端末を渡して、準備ができたらタップしてください</p>
+    <button type="button" onclick="dismissCover()" class="w-full max-w-xs py-3.5 rounded-xl bg-gradient-to-r from-[#e7c673] to-[#c49b3f] text-[#14181b] font-black text-sm shadow-lg active:scale-95 transition">
+      画面を表示する
+    </button>
+  </div>
+
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- ルールモーダル -->
+  <div id="rules-modal" class="modal-overlay bg-black/80 backdrop-blur-sm items-center justify-center p-4">
+    <div class="w-full max-w-md max-h-[85dvh] bg-[#0f1f1a] border border-[#d9b15f]/50 rounded-2xl flex flex-col overflow-hidden shadow-2xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-[#d9b15f]/25">
+        <h3 class="font-serif-title text-base font-black text-[#d9b15f]">WORD SNIPE ルール</h3>
+        <button type="button" onclick="closeRulesModal()" class="w-8 h-8 rounded-lg bg-[#1b2429] text-[#f6f1e3] font-bold active:scale-95">✕</button>
+      </div>
+      <div class="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3 text-xs text-[#f6f1e3]/90 leading-relaxed">
+        <div class="bg-[#1b2429]/80 border border-[#d9b15f]/25 rounded-xl p-3 space-y-1.5">
+          <div class="font-black text-[#d9b15f]">勝利条件</div>
+          <p>お題に沿った秘密の言葉を隠し持ち、<strong>最後まで生き残った1人</strong>が勝利します。</p>
+        </div>
+        <div class="bg-[#1b2429]/80 border border-[#d9b15f]/25 rounded-xl p-3 space-y-1.5">
+          <div class="font-black text-[#d9b15f]">手番の行動（2択）</div>
+          <p><strong>① 1文字コール：</strong>50音から1文字宣言。自分を含む全員の該当カードが一斉に開きます（自爆あり）。</p>
+          <p><strong>② 🎯 狙い撃ち：</strong>相手1人を指名して言葉をフル回答。的中すれば相手は即脱落！外すとペナルティで自分の未公開カードがランダムで1枚開きます。</p>
+        </div>
+        <div class="bg-[#1b2429]/80 border border-[#d9b15f]/25 rounded-xl p-3 space-y-1.5">
+          <div class="font-black text-[#d9b15f]">文字の統一ルール</div>
+          <p>・小文字（ゃゅょっ等）は大文字（やゆよつ等）へ自動変換されます。</p>
+          <p>・濁点・半濁点は清音と同一扱いです（例：「は」をコールすると「は・ば・ぱ」が開きます）。</p>
+          <p>・全文字が開いたプレイヤーはその場で脱落（EXPOSED）となります。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- サウンド設定モーダル -->
+  <div id="settings-modal" class="modal-overlay bg-black/80 backdrop-blur-sm items-center justify-center p-4">
+    <div class="w-full max-w-xs bg-[#0f1f1a] border border-[#d9b15f]/50 rounded-2xl p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-serif-title text-base font-black text-[#d9b15f]">サウンド設定</h3>
+        <button type="button" onclick="closeSettingsModal()" class="w-8 h-8 rounded-lg bg-[#1b2429] text-[#f6f1e3] font-bold active:scale-95">✕</button>
+      </div>
+      <div class="space-y-4">
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <button type="button" id="modal-bgm-btn" onclick="toggleBgm()" class="px-3 py-1.5 rounded-lg bg-[#1b2429] border border-[#d9b15f]/50 text-[#f6f1e3] font-black text-xs active:scale-95">BGM: ON</button>
+            <span id="bgm-vol-val" class="text-xs font-bold text-[#d9b15f]">45%</span>
+          </div>
+          <input id="bgm-volume-slider" type="range" min="0" max="100" value="45" oninput="setBgmVolume(this.value)" class="w-full accent-[#d9b15f] h-2 bg-[#1b2429] rounded-lg cursor-pointer" />
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <button type="button" id="modal-se-btn" onclick="toggleSe()" class="px-3 py-1.5 rounded-lg bg-[#1b2429] border border-[#d9b15f]/50 text-[#f6f1e3] font-black text-xs active:scale-95">SE: ON</button>
+            <span id="se-vol-val" class="text-xs font-bold text-[#d9b15f]">75%</span>
+          </div>
+          <input id="se-volume-slider" type="range" min="0" max="100" value="75" oninput="setSeVolume(this.value)" class="w-full accent-[#d9b15f] h-2 bg-[#1b2429] rounded-lg cursor-pointer" />
+        </div>
+      </div>
+      <button type="button" onclick="closeSettingsModal()" class="w-full mt-5 py-2.5 rounded-xl bg-[#1b2429] border border-[#d9b15f]/40 text-[#f6f1e3] font-bold text-xs active:scale-95">閉じる</button>
+    </div>
+  </div>
+
+  <!-- メニューモーダル -->
+  <div id="menu-modal" class="modal-overlay bg-black/80 backdrop-blur-sm items-center justify-center p-5">
+    <div class="w-full max-w-xs bg-[#0f1f1a] border border-[#d9b15f]/50 rounded-2xl p-5 text-center shadow-2xl">
+      <h3 class="font-serif-title text-base font-black text-[#d9b15f] mb-2">メニュー</h3>
+      <p id="menu-modal-desc" class="text-xs text-slate-300 mb-4">現在のゲームを中断しますか？</p>
+      <div id="menu-modal-buttons" class="flex flex-col gap-2"></div>
+    </div>
+  </div>
+
+  <!-- 決着モーダル（絶対最前面 z-index: 9999） -->
+  <div id="win-modal" class="modal-overlay bg-black/80 backdrop-blur-sm items-center justify-center p-4">
+    <div class="w-full max-w-sm max-h-[90dvh] bg-[#0f1f1a] border-2 border-[#d9b15f] rounded-2xl p-5 flex flex-col text-center shadow-2xl">
+      <div id="win-subtitle" class="text-[11px] font-bold tracking-[0.2em] text-[#d9b15f] mb-1">SURVIVOR VICTORY</div>
+      <h2 id="win-title" class="font-serif-title text-2xl font-black text-[#f6f1e3] mb-1">プレイヤー1 の勝利！</h2>
+      <p id="win-reason" class="text-xs text-slate-300 mb-3"></p>
+
+      <!-- 全員の秘密ワード公開リスト -->
+      <div class="bg-[#08120f]/88 border border-[#d9b15f]/30 rounded-xl p-3 mb-4 text-left overflow-y-auto no-scrollbar max-h-[38dvh]">
+        <div class="text-[10.5px] font-bold text-[#d9b15f] mb-2 flex items-center justify-between">
+          <span>全員の秘密ワード公開</span>
+          <span id="win-theme-tag" class="text-[#f6f1e3]/80"></span>
+        </div>
+        <div id="win-words-list" class="space-y-1.5"></div>
+      </div>
+
+      <div id="win-modal-buttons" class="flex flex-col gap-2 shrink-0"></div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast-box" class="opacity-0 translate-y-3">
+    <div id="toast-msg" class="px-4 py-2 rounded-full bg-[#1b2429] border border-[#d9b15f] text-xs font-bold text-[#f6f1e3] shadow-xl"></div>
+  </div>
+
+  <script>
+    /* =========================================================================
+     * 1. Firebase 設定・定数・辞書
+     * ========================================================================= */
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyAFxx1hqIHzS1fLUXrnxUzCsKnyYku3VAA",
+      authDomain: "connect-hijack.firebaseapp.com",
+      projectId: "connect-hijack",
+      storageBucket: "connect-hijack.firebasestorage.app",
+      messagingSenderId: "1012853274084",
+      appId: "1:1012853274084:web:598aede95adcf2a47d83f1"
+    };
+
+    const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const PLAYER_COLORS = ['#e05252', '#4a8fe7', '#e0a83b', '#3cb878'];
+
+    const THEME_PRESETS = [
+      '食べ物', '動物', '日本の地名', '有名人・キャラ', '学校にあるもの',
+      'スポーツ', '乗り物', '飲み物', 'アニメ・漫画', '赤いもの'
+    ];
+
+    const TEST_WORD_DICT = {
+      3: ['りんご', 'すいか', 'ごりら', 'ぱんだ', 'らくだ', 'ちーず', 'きりん', 'かめら', 'てにす', 'めろん'],
+      4: ['らーめん', 'ぺんぎん', 'らいおん', 'さっかー', 'ぷりんす', 'やきにく', 'おにぎり', 'どーなつ', 'ふじさん', 'てれびだ'],
+      5: ['はんばーぐ', 'おむらいす', 'ばすけっと', 'ちょこれー', 'しんかんせ', 'すぱげって', 'あいすくり', 'かれーらい', 'ぴざぽてと', 'いるかしょ'],
+      6: ['はんばーがー', 'ちーずけーき', 'すのーぼーど', 'ふらいどぽて', 'めろんそーだ', 'てれびげーむ', 'あっぷるぱい', 'しょーとけー', 'おれんじじゅ', 'かぷちーのだ'],
+      7: ['あいすくりーむ', 'しょーとけーき', 'ちーずはんばー', 'ばすけっとぼー', 'ちょこれーとけ', 'おれんじじゅー', 'しんかんせんだ', 'あっぷるぱいだ', 'どらえもんだよ', 'ふらいどぽてと'],
+      8: ['ばすけっとぼーる', 'おれんじじゅーす', 'ちょこれーとぱふ', 'あいすくりーむや', 'あっぷるじゅーす', 'ふらいどぽてとだ', 'しんかんせんのり', 'しょーとけーきや', 'めろんそーだふろ', 'すぱげってぃーに']
+    };
+
+    const KANA_KEYS = [
+      'あ','い','う','え','お','か','き','く','け','こ',
+      'さ','し','す','せ','そ','た','ち','つ','て','と',
+      'な','に','ぬ','ね','の','は','ひ','ふ','へ','ほ',
+      'ま','み','む','め','も','や','ゆ','よ','ら','り',
+      'る','れ','ろ','わ','を','ん','ー'
+    ];
+
+    const SMALL_TO_LARGE = {
+      'ぁ':'あ', 'ぃ':'い', 'ぅ':'う', 'ぇ':'え', 'ぉ':'お',
+      'っ':'つ', 'ゃ':'や', 'ゅ':'ゆ', 'ょ':'よ', 'ゎ':'わ'
+    };
+
+    const DAKUTEN_TO_BASE = {
+      'が':'か', 'ぎ':'き', 'ぐ':'く', 'げ':'け', 'ご':'こ',
+      'ざ':'さ', 'じ':'し', 'ず':'す', 'ぜ':'せ', 'ぞ':'そ',
+      'だ':'た', 'ぢ':'ち', 'づ':'つ', 'で':'て', 'ど':'と',
+      'ば':'は', 'び':'ひ', 'ぶ':'ふ', 'べ':'へ', 'ぼ':'ほ',
+      'ぱ':'は', 'ぴ':'ひ', 'ぷ':'ふ', 'ぺ':'へ', 'ぽ':'ほ',
+      'ゔ':'う'
+    };
+
+    /* =========================================================================
+     * 2. Firebase 初期化 & 匿名認証
+     * ========================================================================= */
+    let db = null;
+    let auth = null;
+    let myUid = null;
+    let fbReady = false;
+    let roomUnsubscribe = null;
+
+    function setFbStatus(status, text, errMsg = '') {
+      const dot = document.getElementById('fb-status-dot');
+      const txt = document.getElementById('fb-status-text');
+      const errBox = document.getElementById('fb-error-box');
+      if (txt) txt.textContent = text;
+      if (dot) {
+        dot.className = status === 'ok'
+          ? 'w-2 h-2 rounded-full bg-emerald-400'
+          : status === 'err'
+            ? 'w-2 h-2 rounded-full bg-rose-500'
+            : 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+      }
+      if (errBox) {
+        if (errMsg) {
+          errBox.innerHTML = errMsg;
+          errBox.classList.remove('is-hidden');
+        } else {
+          errBox.classList.add('is-hidden');
+        }
+      }
+    }
+
+    function initFirebase() {
+      try {
+        if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+        auth = firebase.auth();
+        db = firebase.firestore();
+
+        auth.onAuthStateChanged(async (user) => {
+          if (user) {
+            myUid = user.uid;
+            fbReady = true;
+            setFbStatus('ok', 'オンライン準備完了');
+            await checkSavedRoomForRejoin();
+          }
+        });
+
+        auth.signInAnonymously().catch((e) => {
+          fbReady = false;
+          setFbStatus('err', 'オンライン接続エラー', `認証に失敗しました (${e.code || e.message})`);
+        });
+      } catch (e) {
+        fbReady = false;
+        setFbStatus('err', 'オンライン接続エラー', `初期化エラー (${e.message})`);
+      }
+    }
+
+    function roomDocRef(code) {
+      return db.collection('rooms').doc(`WS-${code}`);
+    }
+
+    function generateRoomCode() {
+      let s = '';
+      for (let i = 0; i < 4; i++) s += ROOM_CHARS[Math.floor(Math.random() * ROOM_CHARS.length)];
+      return s;
+    }
+
+    /* =========================================================================
+     * 3. ユーティリティ（画面切替・文字正規化・コピー・トースト・紙吹雪）
+     * ========================================================================= */
+    function showScreen(screenId) {
+      ['title-screen', 'lobby-screen', 'setup-screen', 'game-screen'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('active', id === screenId);
+      });
+    }
+
+    function setModalActive(modalId, active) {
+      const el = document.getElementById(modalId);
+      if (el) el.classList.toggle('active', active);
+    }
+
+    function toHiraganaDisplay(raw) {
+      let str = (raw || '').trim();
+      str = str.replace(/[\u30A1-\u30F6]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60));
+      str = str.replace(/ヴ/g, 'ゔ');
+      str = str.replace(/[−―‐–—]/g, 'ー');
+      let out = '';
+      for (const ch of str) out += SMALL_TO_LARGE[ch] || ch;
+      return out;
+    }
+
+    function toBaseSeion(ch) { return DAKUTEN_TO_BASE[ch] || ch; }
+    function toBaseWord(displayWord) { return Array.from(displayWord).map(toBaseSeion).join(''); }
+    function isValidKanaWord(displayWord) {
+      if (!displayWord) return false;
+      for (const ch of displayWord) {
+        if (!KANA_KEYS.includes(toBaseSeion(ch))) return false;
+      }
+      return true;
+    }
+
+    const sleep = ms => new Promise(res => setTimeout(res, ms));
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      document.getElementById('toast-msg').textContent = msg;
+      box.classList.remove('opacity-0', 'translate-y-3');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => box.classList.add('opacity-0', 'translate-y-3'), 2300);
+    }
+
+    function copyTextSafe(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) return true;
+      } catch (_) {}
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => {});
+        return true;
+      }
+      return false;
+    }
+
+    let confettiAnimId = null;
+    function startConfetti() {
+      stopConfetti();
+      const canvas = document.getElementById('confetti-canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const colors = ['#d9b15f', '#f6f1e3', '#e05252', '#4a8fe7', '#3cb878'];
+      const pieces = Array.from({ length: 75 }, () => ({
+        x: Math.random() * canvas.width, y: Math.random() * -canvas.height,
+        w: 6 + Math.random() * 5, h: 4 + Math.random() * 5,
+        vx: (Math.random() - 0.5) * 2.5, vy: 2.2 + Math.random() * 3.5,
+        rot: Math.random() * Math.PI * 2, vrot: (Math.random() - 0.5) * 0.16,
+        color: colors[Math.floor(Math.random() * colors.length)]
+      }));
+      function loop() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach(p => {
+          p.x += p.vx; p.y += p.vy; p.rot += p.vrot;
+          if (p.y > canvas.height + 20) { p.y = -20; p.x = Math.random() * canvas.width; }
+          ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+          ctx.fillStyle = p.color; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        confettiAnimId = requestAnimationFrame(loop);
+      }
+      loop();
+    }
+
+    function stopConfetti() {
+      if (confettiAnimId) { cancelAnimationFrame(confettiAnimId); confettiAnimId = null; }
+      const canvas = document.getElementById('confetti-canvas');
+      if (canvas) canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+    }
+
+    /* =========================================================================
+     * 4. Web Audio API（ジャジーな内蔵シンセBGM ＋ 効果音）
+     * ========================================================================= */
+    let audioCtx = null, masterComp = null, bgmGain = null, seGain = null, noiseBuffer = null;
+    const audioSettings = { bgmEnabled: true, seEnabled: true, bgmVolume: 0.45, seVolume: 0.75 };
+
+    function initAudio() {
+      try {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          audioCtx = new Ctx();
+          masterComp = audioCtx.createDynamicsCompressor();
+          masterComp.threshold.value = -16;
+          masterComp.ratio.value = 3.5;
+          masterComp.connect(audioCtx.destination);
+
+          bgmGain = audioCtx.createGain();
+          bgmGain.gain.value = audioSettings.bgmEnabled ? audioSettings.bgmVolume : 0;
+          bgmGain.connect(masterComp);
+
+          seGain = audioCtx.createGain();
+          seGain.gain.value = audioSettings.seEnabled ? audioSettings.seVolume : 0;
+          seGain.connect(masterComp);
+
+          const len = Math.floor(audioCtx.sampleRate * 0.4);
+          noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+          const data = noiseBuffer.getChannelData(0);
+          for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        }
+        if (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') {
+          audioCtx.resume().catch(() => {});
+        }
+      } catch (_) {}
+    }
+
+    function playTone(freq, dur, type = 'sine', vol = 0.14, delay = 0, endFreq = null) {
+      if (!audioSettings.seEnabled) return;
+      initAudio();
+      if (!audioCtx || !seGain) return;
+      try {
+        const now = audioCtx.currentTime + delay;
+        const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + dur);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(vol, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(gain); gain.connect(seGain);
+        osc.start(now); osc.stop(now + dur + 0.02);
+      } catch (_) {}
+    }
+
+    function playNoise(dur, vol = 0.18, delay = 0, hpFreq = 1200) {
+      if (!audioSettings.seEnabled) return;
+      initAudio();
+      if (!audioCtx || !seGain || !noiseBuffer) return;
+      try {
+        const now = audioCtx.currentTime + delay;
+        const src = audioCtx.createBufferSource();
+        src.buffer = noiseBuffer;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'bandpass'; filter.frequency.setValueAtTime(hpFreq, now);
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        src.connect(filter); filter.connect(gain); gain.connect(seGain);
+        src.start(now); src.stop(now + dur + 0.02);
+      } catch (_) {}
+    }
+
+    const SE = {
+      tap: () => playTone(520, 0.055, 'triangle', 0.1, 0, 680),
+      flip: (comboIdx = 0) => {
+        const base = 440 * Math.pow(1.09, Math.min(comboIdx, 8));
+        playTone(base, 0.11, 'triangle', 0.14, 0, base * 1.25);
+        playNoise(0.04, 0.06, 0, 3200);
+      },
+      whiff: () => playTone(260, 0.14, 'sine', 0.11, 0, 190),
+      lockOn: () => { playTone(880, 0.07, 'sine', 0.1, 0); playTone(1174, 0.1, 'sine', 0.11, 0.1); },
+      snipeHit: () => {
+        playNoise(0.28, 0.25, 0, 900);
+        playTone(180, 0.3, 'sawtooth', 0.18, 0, 55);
+        playTone(880, 0.22, 'triangle', 0.14, 0.08, 1320);
+      },
+      snipeMiss: () => {
+        playTone(290, 0.16, 'sawtooth', 0.13, 0, 150);
+        playTone(210, 0.25, 'sawtooth', 0.14, 0.14, 95);
+      },
+      elim: () => {
+        playTone(320, 0.18, 'triangle', 0.16, 0, 160);
+        playTone(220, 0.28, 'triangle', 0.16, 0.15, 110);
+      },
+      win: () => [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => playTone(n, 0.4, 'triangle', 0.16, i * 0.11))
+    };
+
+    const BGM = (() => {
+      let timerId = null, isPlaying = false, pausedByVis = false;
+      let step = 0, nextTime = 0;
+      const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+      const CHORDS = [
+        [62, 65, 69, 72, 76], [59, 65, 69, 71, 76],
+        [60, 64, 67, 71, 74], [57, 61, 67, 70, 74]
+      ];
+      const WALK_BASS = [
+        [38, 41, 45, 44], [43, 47, 50, 48],
+        [48, 47, 45, 43], [45, 43, 41, 40]
+      ];
+
+      function playEpChord(time, notes, dur) {
+        const filter = audioCtx.createBiquadFilter(), gain = audioCtx.createGain();
+        filter.type = 'lowpass'; filter.frequency.setValueAtTime(1100, time);
+        gain.gain.setValueAtTime(0.001, time);
+        gain.gain.linearRampToValueAtTime(0.055, time + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+        filter.connect(gain); gain.connect(bgmGain);
+        notes.slice(0, 4).forEach(m => {
+          const osc = audioCtx.createOscillator();
+          osc.type = 'sine'; osc.frequency.setValueAtTime(mtof(m), time);
+          osc.connect(filter); osc.start(time); osc.stop(time + dur + 0.04);
+        });
+      }
+
+      function playWoodBass(time, midi, dur) {
+        const osc = audioCtx.createOscillator(), filter = audioCtx.createBiquadFilter(), gain = audioCtx.createGain();
+        osc.type = 'triangle'; osc.frequency.setValueAtTime(mtof(midi), time);
+        filter.type = 'lowpass'; filter.frequency.setValueAtTime(340, time);
+        gain.gain.setValueAtTime(0.001, time);
+        gain.gain.linearRampToValueAtTime(0.18, time + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+        osc.connect(filter); filter.connect(gain); gain.connect(bgmGain);
+        osc.start(time); osc.stop(time + dur + 0.02);
+      }
+
+      function playBrush(time, accent) {
+        if (!noiseBuffer) return;
+        const src = audioCtx.createBufferSource(), hp = audioCtx.createBiquadFilter(), gain = audioCtx.createGain();
+        src.buffer = noiseBuffer; hp.type = 'highpass'; hp.frequency.setValueAtTime(6500, time);
+        const dur = accent ? 0.075 : 0.035;
+        gain.gain.setValueAtTime(accent ? 0.045 : 0.022, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+        src.connect(hp); hp.connect(gain); gain.connect(bgmGain);
+        src.start(time); src.stop(time + dur + 0.02);
+      }
+
+      function scheduler() {
+        if (!isPlaying || !audioCtx || !bgmGain) return;
+        const stepDur = 60 / 102 / 4;
+        while (nextTime < audioCtx.currentTime + 0.14) {
+          const bar = Math.floor(step / 16) % 4, s = step % 16;
+          if (s % 4 === 0) playWoodBass(nextTime, WALK_BASS[bar][s / 4], stepDur * 3.6);
+          if (s === 0) playEpChord(nextTime, CHORDS[bar], stepDur * 9);
+          if (s === 10) playEpChord(nextTime, CHORDS[bar], stepDur * 5.5);
+          if (s === 0 || s === 4 || s === 7 || s === 8 || s === 12 || s === 15) playBrush(nextTime, s === 4 || s === 12);
+          nextTime += stepDur;
+          step = (step + 1) % 64;
+        }
+      }
+
+      return {
+        start() {
+          if (!audioSettings.bgmEnabled) return;
+          initAudio();
+          if (!audioCtx || !bgmGain) return;
+          if (document.hidden) { pausedByVis = true; return; }
+          bgmGain.gain.cancelScheduledValues(audioCtx.currentTime);
+          bgmGain.gain.setTargetAtTime(audioSettings.bgmVolume, audioCtx.currentTime, 0.08);
+          if (isPlaying) return;
+          isPlaying = true; pausedByVis = false;
+          step = 0; nextTime = audioCtx.currentTime + 0.06;
+          timerId = setInterval(scheduler, 30);
+        },
+        stop(fade = 0.25) {
+          if (timerId) { clearInterval(timerId); timerId = null; }
+          isPlaying = false; pausedByVis = false;
+          if (bgmGain && audioCtx) {
+            bgmGain.gain.cancelScheduledValues(audioCtx.currentTime);
+            bgmGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, Math.max(0.03, fade / 3));
+          }
+        },
+        pauseVis() {
+          if (isPlaying) { pausedByVis = true; clearInterval(timerId); timerId = null; isPlaying = false; }
+          if (audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(() => {});
+        },
+        resumeVis() {
+          if (!audioSettings.bgmEnabled) return;
+          if (audioCtx && (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted')) audioCtx.resume().catch(() => {});
+          if (pausedByVis && gameState && gameState.status === 'playing') this.start();
+        },
+        ensureOnGesture() {
+          if (audioCtx && (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted')) audioCtx.resume().catch(() => {});
+          if (audioSettings.bgmEnabled && gameState && gameState.status === 'playing' && !isPlaying && !document.hidden) this.start();
+        }
+      };
+    })();
+
+    document.addEventListener('visibilitychange', () => document.hidden ? BGM.pauseVis() : BGM.resumeVis());
+    window.addEventListener('pagehide', () => BGM.pauseVis());
+    window.addEventListener('pageshow', () => { if (!document.hidden) BGM.resumeVis(); });
+    document.addEventListener('pointerdown', () => BGM.ensureOnGesture(), { passive: true });
+
+    function updateAudioUI() {
+      const b = audioSettings.bgmEnabled, s = audioSettings.seEnabled;
+      ['title-bgm-btn', 'modal-bgm-btn'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = `BGM: ${b ? 'ON' : 'OFF'}`; });
+      ['title-se-btn', 'modal-se-btn'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = `SE: ${s ? 'ON' : 'OFF'}`; });
+      const hb = document.getElementById('hdr-bgm-btn');
+      if (hb) {
+        hb.textContent = b ? 'BGM' : 'MUTE';
+        hb.className = b
+          ? 'h-7 px-1.5 rounded-lg bg-[#1b2429] border border-[#d9b15f]/45 text-[#d9b15f] text-[10px] font-black active:scale-95'
+          : 'h-7 px-1.5 rounded-lg bg-[#11171b] border border-slate-700 text-slate-500 text-[10px] font-black active:scale-95';
+      }
+    }
+
+    /* =========================================================================
+     * 5. 統一ゲーム状態（オンライン / オフライン共通モデル）
+     * ========================================================================= */
+    let appMode = 'online'; // 'online' | 'offline'
+    let currentRoomCode = null;
+    let gameState = null;
+    let gameSessionId = 0;
+    let lastProcessedActionId = 0;
+    let isAnimating = false;
+    let isSubmitting = false;
+    let coverCallback = null;
+    let themeDebounceTimer = null;
+
+    const offlineConfig = {
+      playerCount: 4,
+      wordLength: 5,
+      privacyCover: false,
+      names: ['プレイヤー1', 'プレイヤー2', 'プレイヤー3', 'プレイヤー4']
+    };
+
+    const ui = {
+      setupPlayerIdx: 0,
+      setupRawWord: '',
+      actionTab: 'call',
+      selectedKana: null,
+      snipeTargetId: null,
+      snipeWordRaw: '',
+      winModalHidden: false
+    };
+
+    function getMySeat() {
+      if (!gameState) return 0;
+      if (appMode === 'offline') return gameState.currentTurn;
+      return gameState.players.findIndex(p => p.uid === myUid);
+    }
+
+    function isMyTurn() {
+      if (!gameState || gameState.status !== 'playing') return false;
+      if (appMode === 'offline') return true;
+      return getMySeat() === gameState.currentTurn;
+    }
+
+    /* =========================================================================
+     * 6. タイトル画面制御（オンライン / オフライン切替）
+     * ========================================================================= */
+    function switchTitleTab(tab) {
+      SE.tap();
+      const isOnline = tab === 'online';
+      document.getElementById('panel-online').classList.toggle('is-hidden', !isOnline);
+      document.getElementById('panel-offline').classList.toggle('is-hidden', isOnline);
+      document.getElementById('tab-online').className = isOnline
+        ? 'py-2 rounded-xl text-xs font-black transition bg-[#d9b15f]/25 border border-[#d9b15f] text-[#f6f1e3]'
+        : 'py-2 rounded-xl text-xs font-bold transition text-slate-400';
+      document.getElementById('tab-offline').className = !isOnline
+        ? 'py-2 rounded-xl text-xs font-black transition bg-[#d9b15f]/25 border border-[#d9b15f] text-[#f6f1e3]'
+        : 'py-2 rounded-xl text-xs font-bold transition text-slate-400';
+    }
+
+    function renderOfflineSettings() {
+      [2, 3, 4].forEach(n => {
+        const btn = document.getElementById(`btn-cnt-${n}`);
+        if (!btn) return;
+        btn.className = offlineConfig.playerCount === n
+          ? 'py-2 rounded-xl text-xs font-black border transition active:scale-95 bg-[#d9b15f]/25 border-[#d9b15f] text-[#f6f1e3]'
+          : 'py-2 rounded-xl text-xs font-bold border transition active:scale-95 bg-[#1b2429] border-[#d9b15f]/25 text-slate-400';
+      });
+
+      const nameBox = document.getElementById('offline-name-inputs');
+      nameBox.innerHTML = '';
+      for (let i = 0; i < offlineConfig.playerCount; i++) {
+        const wrap = document.createElement('div');
+        wrap.className = 'flex items-center gap-1.5 bg-[#1b2429] border border-[#d9b15f]/30 rounded-xl px-2.5 py-1.5';
+        wrap.innerHTML = `
+          <span class="w-3 h-3 rounded-full shrink-0 border border-white/50" style="background:${PLAYER_COLORS[i]}"></span>
+          <input type="text" maxlength="8" value="${offlineConfig.names[i]}" oninput="updateOfflineName(${i}, this.value)" class="w-full bg-transparent text-xs font-bold text-[#f6f1e3] outline-none" />
+        `;
+        nameBox.appendChild(wrap);
+      }
+
+      const lenBox = document.getElementById('offline-len-buttons');
+      lenBox.innerHTML = '';
+      for (let l = 3; l <= 8; l++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = l;
+        btn.className = offlineConfig.wordLength === l
+          ? 'py-2 rounded-lg text-xs font-black border transition active:scale-95 bg-[#d9b15f] border-[#fff6d1] text-[#14181b]'
+          : 'py-2 rounded-lg text-xs font-bold border transition active:scale-95 bg-[#1b2429] border-[#d9b15f]/25 text-slate-300';
+        btn.onclick = () => { SE.tap(); offlineConfig.wordLength = l; renderOfflineSettings(); };
+        lenBox.appendChild(btn);
+      }
+
+      const pBtn = document.getElementById('btn-privacy-toggle');
+      const pKnob = document.getElementById('privacy-knob');
+      if (pBtn && pKnob) {
+        pBtn.className = offlineConfig.privacyCover
+          ? 'w-11 h-6 rounded-full bg-[#d9b15f] relative transition-colors shrink-0'
+          : 'w-11 h-6 rounded-full bg-slate-600 relative transition-colors shrink-0';
+        pKnob.style.transform = offlineConfig.privacyCover ? 'translateX(20px)' : 'translateX(0px)';
+      }
+    }
+
+    function setOfflinePlayerCount(cnt) { SE.tap(); offlineConfig.playerCount = cnt; renderOfflineSettings(); }
+    function updateOfflineName(i, val) { offlineConfig.names[i] = val; }
+    function togglePrivacySetting() { SE.tap(); offlineConfig.privacyCover = !offlineConfig.privacyCover; renderOfflineSettings(); }
+    function pickRandomOfflineTheme() {
+      SE.tap();
+      const inp = document.getElementById('offline-theme-input');
+      const cands = THEME_PRESETS.filter(t => t !== inp.value.trim());
+      inp.value = cands[Math.floor(Math.random() * cands.length)];
+    }
+
+    /* =========================================================================
+     * 7. オンライン部屋作成・参加・ロビー同期・同時ワード登録
+     * ========================================================================= */
+    function getOnlineName() {
+      const val = (document.getElementById('online-name-input').value || '').trim() || 'プレイヤー';
+      try { localStorage.setItem('ws_playerName', val); } catch (_) {}
+      return val;
+    }
+
+    async function createOnlineRoom() {
+      initAudio(); SE.tap();
+      if (!fbReady || !myUid) { showToast('オンライン接続を待っています...'); return; }
+      const name = getOnlineName();
+      const btn = document.getElementById('btn-create-room');
+      btn.disabled = true;
+
+      try {
+        let code = '';
+        for (let t = 0; t < 6; t++) {
+          const cand = generateRoomCode();
+          const snap = await roomDocRef(cand).get();
+          if (!snap.exists) { code = cand; break; }
+        }
+        if (!code) throw new Error('部屋コード生成に失敗しました');
+
+        const initial = {
+          roomCode: code,
+          status: 'lobby',
+          hostUid: myUid,
+          theme: '食べ物',
+          wordLength: 5,
+          turnSeq: 0,
+          turnCount: 1,
+          currentTurn: 0,
+          calledKana: [],
+          log: '',
+          lastAction: null,
+          winner: null,
+          updatedAt: Date.now(),
+          players: [{
+            id: 0, uid: myUid, name, color: PLAYER_COLORS[0],
+            word: '', baseWord: '', ready: false,
+            revealed: [], penaltyFlags: [], alive: true, elimReason: ''
+          }]
+        };
+        await roomDocRef(code).set(initial);
+        enterOnlineRoom(code);
+      } catch (e) {
+        showToast(e.message || '部屋の作成に失敗しました');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function joinOnlineRoom(overrideCode = null) {
+      initAudio(); SE.tap();
+      if (!fbReady || !myUid) { showToast('オンライン接続を待っています...'); return; }
+      const code = (overrideCode || document.getElementById('join-code-input').value || '').trim().toUpperCase();
+      if (code.length !== 4) { showToast('4桁のコードを入力してください'); return; }
+      const name = getOnlineName();
+      const ref = roomDocRef(code);
+
+      try {
+        await db.runTransaction(async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists) throw new Error('その部屋コードは見つかりません');
+          const data = snap.data();
+          if (data.players.some(p => p.uid === myUid)) return;
+          if (data.status !== 'lobby') throw new Error('すでにゲームが進行中です');
+          if (data.players.length >= 4) throw new Error('満員（4人）のため参加できません');
+
+          const newId = data.players.length;
+          data.players.push({
+            id: newId, uid: myUid, name, color: PLAYER_COLORS[newId],
+            word: '', baseWord: '', ready: false,
+            revealed: [], penaltyFlags: [], alive: true, elimReason: ''
+          });
+          data.updatedAt = Date.now();
+          tx.set(ref, data);
+        });
+        enterOnlineRoom(code);
+      } catch (e) {
+        showToast(e.message || '参加できませんでした');
+      }
+    }
+
+    function enterOnlineRoom(code) {
+      detachRoomListener();
+      appMode = 'online';
+      currentRoomCode = code;
+      gameSessionId++;
+      lastProcessedActionId = 0;
+      ui.winModalHidden = false;
+      try { localStorage.setItem('ws_lastRoomCode', code); } catch (_) {}
+
+      roomUnsubscribe = roomDocRef(code).onSnapshot(async (snap) => {
+        if (!snap.exists) {
+          showToast('部屋が解散されました');
+          exitToTitle();
+          return;
+        }
+        const data = snap.data();
+        const prevStatus = gameState?.status;
+        gameState = data;
+
+        if (data.status === 'lobby') {
+          BGM.stop(0.2);
+          stopConfetti();
+          setModalActive('win-modal', false);
+          showScreen('lobby-screen');
+          renderLobby();
+        } else if (data.status === 'register') {
+          BGM.stop(0.2);
+          stopConfetti();
+          setModalActive('win-modal', false);
+          if (prevStatus !== 'register') ui.setupRawWord = '';
+          showScreen('setup-screen');
+          renderSetupScreen();
+        } else {
+          showScreen('game-screen');
+          if (prevStatus !== 'playing' && data.status === 'playing') {
+            stopConfetti();
+            setModalActive('win-modal', false);
+            ui.winModalHidden = false;
+            ui.actionTab = 'call';
+            ui.selectedKana = null;
+            ui.snipeTargetId = null;
+            ui.snipeWordRaw = '';
+            BGM.start();
+          }
+          renderGameScreen();
+          await processLastActionEffects(data, gameSessionId);
+        }
+      }, (err) => {
+        showToast('同期エラー: ' + (err.code || err.message));
+      });
+    }
+
+    function detachRoomListener() {
+      if (roomUnsubscribe) { roomUnsubscribe(); roomUnsubscribe = null; }
+    }
+
+    async function checkSavedRoomForRejoin() {
+      try {
+        const saved = localStorage.getItem('ws_lastRoomCode');
+        if (!saved || !myUid) return;
+        const snap = await roomDocRef(saved).get();
+        if (!snap.exists) return;
+        const data = snap.data();
+        const ageMs = Date.now() - (data.updatedAt || 0);
+        if (data.players.some(p => p.uid === myUid) && ageMs < 1000 * 60 * 60 * 12) {
+          const stLabel = data.status === 'lobby' ? '待機中' : data.status === 'register' ? 'ワード登録中' : '対局中';
+          document.getElementById('rejoin-room-label').textContent = `前回の部屋（${saved}）に復帰 (${stLabel})`;
+          document.getElementById('rejoin-banner').classList.remove('is-hidden');
+        }
+      } catch (_) {}
+    }
+
+    function rejoinSavedRoom() {
+      const saved = localStorage.getItem('ws_lastRoomCode');
+      if (saved) joinOnlineRoom(saved);
+    }
+
+    function renderLobby() {
+      if (!gameState) return;
+      const isHost = gameState.hostUid === myUid;
+      document.getElementById('lobby-room-code').textContent = gameState.roomCode;
+      document.getElementById('lobby-count-label').textContent = `${gameState.players.length} / 4人`;
+
+      const list = document.getElementById('lobby-players-list');
+      list.innerHTML = '';
+      gameState.players.forEach(p => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between bg-[#1b2429]/90 border border-[#d9b15f]/25 rounded-xl px-3 py-2';
+        row.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-3.5 h-3.5 rounded-full shrink-0 border border-white/50" style="background:${p.color}"></span>
+            <span class="text-xs font-black text-[#f6f1e3] truncate">${p.name}</span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            ${p.uid === gameState.hostUid ? '<span class="px-2 py-0.5 rounded-full bg-[#d9b15f]/20 border border-[#d9b15f]/60 text-[#d9b15f] text-[9.5px] font-black">HOST</span>' : ''}
+            ${p.uid === myUid ? '<span class="px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-300 text-[9.5px] font-black">YOU</span>' : ''}
+          </div>
+        `;
+        list.appendChild(row);
+      });
+
+      const themeInp = document.getElementById('lobby-theme-input');
+      if (document.activeElement !== themeInp) themeInp.value = gameState.theme;
+      themeInp.disabled = !isHost;
+      document.getElementById('btn-lobby-random-theme').classList.toggle('is-hidden', !isHost);
+
+      const lenBox = document.getElementById('lobby-len-buttons');
+      lenBox.innerHTML = '';
+      for (let l = 3; l <= 8; l++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = l;
+        btn.disabled = !isHost;
+        btn.className = gameState.wordLength === l
+          ? 'py-2 rounded-lg text-xs font-black border bg-[#d9b15f] border-[#fff6d1] text-[#14181b]'
+          : 'py-2 rounded-lg text-xs font-bold border bg-[#1b2429] border-[#d9b15f]/25 text-slate-300 disabled:opacity-60';
+        if (isHost) btn.onclick = () => updateLobbySetting({ wordLength: l });
+        lenBox.appendChild(btn);
+      }
+
+      document.getElementById('lobby-host-controls').classList.toggle('is-hidden', !isHost);
+      document.getElementById('lobby-guest-wait').classList.toggle('is-hidden', isHost);
+      document.getElementById('btn-lobby-start').disabled = gameState.players.length < 2;
+    }
+
+    function updateLobbySetting(patch) {
+      if (!currentRoomCode || !gameState || gameState.hostUid !== myUid) return;
+      SE.tap();
+      roomDocRef(currentRoomCode).update({ ...patch, updatedAt: Date.now() }).catch(() => {});
+    }
+
+    function onLobbyThemeChange(val) {
+      if (!currentRoomCode || !gameState || gameState.hostUid !== myUid) return;
+      if (themeDebounceTimer) clearTimeout(themeDebounceTimer);
+      themeDebounceTimer = setTimeout(() => {
+        roomDocRef(currentRoomCode).update({ theme: val.trim() || '食べ物', updatedAt: Date.now() }).catch(() => {});
+      }, 300);
+    }
+
+    function pickRandomLobbyTheme() {
+      if (!gameState || gameState.hostUid !== myUid) return;
+      const cands = THEME_PRESETS.filter(t => t !== gameState.theme);
+      const next = cands[Math.floor(Math.random() * cands.length)];
+      document.getElementById('lobby-theme-input').value = next;
+      updateLobbySetting({ theme: next });
+    }
+
+    function copyInviteUrl() {
+      SE.tap();
+      if (!currentRoomCode) return;
+      const url = `${window.location.origin}${window.location.pathname}?room=${currentRoomCode}`;
+      copyTextSafe(url);
+      showToast('招待URLをコピーしました！');
+    }
+
+    async function moveOnlineToRegister() {
+      initAudio(); SE.tap();
+      if (!gameState || gameState.hostUid !== myUid || gameState.players.length < 2) return;
+      try {
+        const ref = roomDocRef(currentRoomCode);
+        await db.runTransaction(async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists) return;
+          const data = snap.data();
+          const len = data.wordLength || 5;
+          data.status = 'register';
+          data.theme = (document.getElementById('lobby-theme-input')?.value || data.theme || '食べ物').trim() || '食べ物';
+          data.calledKana = [];
+          data.turnCount = 1;
+          data.currentTurn = 0;
+          data.winner = null;
+          data.lastAction = null;
+          data.players = data.players.map((p, idx) => ({
+            ...p, id: idx, color: PLAYER_COLORS[idx],
+            word: '', baseWord: '', ready: false,
+            revealed: Array(len).fill(false),
+            penaltyFlags: Array(len).fill(false),
+            alive: true, elimReason: ''
+          }));
+          data.updatedAt = Date.now();
+          tx.set(ref, data);
+        });
+      } catch (e) {
+        showToast('移行に失敗しました');
+      }
+    }
+
+    async function hostStartPlaying() {
+      if (!gameState || gameState.hostUid !== myUid) return;
+      const ref = roomDocRef(currentRoomCode);
+      await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) return;
+        const data = snap.data();
+        if (data.status !== 'register') return;
+        if (!data.players.every(p => p.ready)) return;
+        data.status = 'playing';
+        data.currentTurn = 0;
+        data.turnCount = 1;
+        data.turnSeq = (data.turnSeq || 0) + 1;
+        data.log = `${data.players[0].name} の番！1文字コールか狙い撃ちを選ぼう。`;
+        data.lastAction = { actionId: data.turnSeq, type: 'start', actorId: 0 };
+        data.updatedAt = Date.now();
+        tx.set(ref, data);
+      });
+    }
+
+    async function leaveOnlineRoom() {
+      SE.tap();
+      if (currentRoomCode && myUid && gameState && gameState.status === 'lobby') {
+        try {
+          const ref = roomDocRef(currentRoomCode);
+          await db.runTransaction(async (tx) => {
+            const snap = await tx.get(ref);
+            if (!snap.exists) return;
+            const data = snap.data();
+            const rest = data.players.filter(p => p.uid !== myUid);
+            if (rest.length === 0) tx.delete(ref);
+            else {
+              data.players = rest.map((p, i) => ({ ...p, id: i, color: PLAYER_COLORS[i] }));
+              if (data.hostUid === myUid) data.hostUid = data.players[0].uid;
+              data.updatedAt = Date.now();
+              tx.set(ref, data);
+            }
+          });
+        } catch (_) {}
+      }
+      try { localStorage.removeItem('ws_lastRoomCode'); } catch (_) {}
+      exitToTitle();
+    }
+
+    /* =========================================================================
+     * 8. 秘密ワード登録フェーズ（オンライン同時 / オフライン順次 共通UI）
+     * ========================================================================= */
+    function startOfflineSetup() {
+      initAudio(); SE.tap();
+      detachRoomListener();
+      appMode = 'offline';
+      currentRoomCode = null;
+      gameSessionId++;
+      lastProcessedActionId = 0;
+      stopConfetti();
+      setModalActive('win-modal', false);
+      setModalActive('menu-modal', false);
+
+      const themeVal = (document.getElementById('offline-theme-input').value || '').trim() || '食べ物';
+      const len = offlineConfig.wordLength;
+
+      gameState = {
+        roomCode: 'LOCAL',
+        status: 'register',
+        hostUid: 'local_0',
+        theme: themeVal,
+        wordLength: len,
+        turnSeq: 0,
+        turnCount: 1,
+        currentTurn: 0,
+        calledKana: [],
+        log: '',
+        lastAction: null,
+        winner: null,
+        players: Array.from({ length: offlineConfig.playerCount }, (_, i) => ({
+          id: i, uid: `local_${i}`,
+          name: (offlineConfig.names[i] || `プレイヤー${i + 1}`).trim() || `プレイヤー${i + 1}`,
+          color: PLAYER_COLORS[i],
+          word: '', baseWord: '', ready: false,
+          revealed: Array(len).fill(false),
+          penaltyFlags: Array(len).fill(false),
+          alive: true, elimReason: ''
+        }))
+      };
+
+      ui.setupPlayerIdx = 0;
+      ui.setupRawWord = '';
+      ui.winModalHidden = false;
+      showScreen('setup-screen');
+      renderSetupScreen();
+
+      if (offlineConfig.privacyCover) {
+        const p0 = gameState.players[0];
+        showCoverOverlay('SECRET SETUP', p0, `${p0.name} のワード登録`, '他の人に見られないように入力してください', () => {
+          document.getElementById('setup-word-input').focus();
+        });
+      }
+    }
+
+    function renderSetupScreen() {
+      if (!gameState) return;
+      const isOnline = appMode === 'online';
+      const targetPlayer = isOnline ? gameState.players[getMySeat()] : gameState.players[ui.setupPlayerIdx];
+      if (!targetPlayer) return;
+
+      document.getElementById('setup-progress-badge').textContent = isOnline
+        ? `ROOM ${gameState.roomCode}`
+        : `${ui.setupPlayerIdx + 1} / ${gameState.players.length} 人目`;
+      document.getElementById('setup-theme-label').textContent = gameState.theme;
+      document.getElementById('setup-len-label').textContent = gameState.wordLength;
+      document.getElementById('setup-player-dot').style.background = targetPlayer.color;
+      document.getElementById('setup-player-name').textContent = isOnline
+        ? `${targetPlayer.name} の秘密ワード`
+        : `${targetPlayer.name} の秘密ワード`;
+
+      // オンライン時は全員の登録状況を表示
+      const statusBox = document.getElementById('setup-online-status');
+      statusBox.classList.toggle('is-hidden', !isOnline);
+      if (isOnline) {
+        const list = document.getElementById('setup-status-list');
+        list.innerHTML = '';
+        gameState.players.forEach(p => {
+          const item = document.createElement('div');
+          item.className = 'flex items-center justify-between bg-[#1b2429]/85 border border-[#d9b15f]/20 rounded-lg px-2 py-1.5';
+          item.innerHTML = `
+            <span class="flex items-center gap-1.5 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.color}"></span>
+              <span class="text-[11px] font-bold text-[#f6f1e3] truncate">${p.name}</span>
+            </span>
+            <span class="text-[10px] font-black shrink-0 ${p.ready ? 'text-emerald-400' : 'text-amber-300'}">${p.ready ? '✓ 準備OK' : '入力中...'}</span>
+          `;
+          list.appendChild(item);
+        });
+      }
+
+      const alreadyReady = isOnline && targetPlayer.ready;
+      document.getElementById('setup-input-controls').classList.toggle('is-hidden', alreadyReady);
+      document.getElementById('setup-waiting-box').classList.toggle('is-hidden', !alreadyReady);
+      if (alreadyReady) {
+        const allReady = gameState.players.every(p => p.ready);
+        document.getElementById('btn-force-start').classList.toggle('is-hidden', !(allReady && gameState.hostUid === myUid));
+      } else {
+        const inp = document.getElementById('setup-word-input');
+        if (document.activeElement !== inp) inp.value = ui.setupRawWord;
+      }
+      updateSetupPreview(alreadyReady ? targetPlayer.word : ui.setupRawWord);
+    }
+
+    function onSetupWordInput(val) {
+      ui.setupRawWord = val;
+      updateSetupPreview(val);
+    }
+
+    function updateSetupPreview(rawText) {
+      if (!gameState) return;
+      const display = toHiraganaDisplay(rawText);
+      const chars = Array.from(display);
+      const len = gameState.wordLength;
+      const row = document.getElementById('setup-preview-row');
+      row.innerHTML = '';
+
+      for (let i = 0; i < len; i++) {
+        const ch = chars[i] || '';
+        const slot = document.createElement('div');
+        slot.className = `letter-slot preview-slot ${ch ? 'is-open' : ''}`;
+        slot.innerHTML = `<div class="letter-inner"><div class="letter-face letter-back">？</div><div class="letter-face letter-front">${ch}</div></div>`;
+        row.appendChild(slot);
+      }
+
+      const msgEl = document.getElementById('setup-validation-msg');
+      const btn = document.getElementById('btn-setup-confirm');
+      if (!display) {
+        msgEl.textContent = `ひらがな・カタカナ・ーで ${len}文字 入力してください`;
+        msgEl.className = 'text-center text-[11px] font-bold text-[#d9b15f]';
+        btn.disabled = true;
+      } else if (!isValidKanaWord(display)) {
+        msgEl.textContent = 'ひらがな・カタカナ・伸ばし棒「ー」のみ使えます';
+        msgEl.className = 'text-center text-[11px] font-bold text-rose-400';
+        btn.disabled = true;
+      } else if (chars.length !== len) {
+        msgEl.textContent = `現在 ${chars.length}文字（${len - chars.length > 0 ? 'あと' + (len - chars.length) + '文字' : (chars.length - len) + '文字オーバー'}）`;
+        msgEl.className = 'text-center text-[11px] font-bold text-amber-300';
+        btn.disabled = true;
+      } else {
+        msgEl.textContent = `OK！「${display}」で登録できます`;
+        msgEl.className = 'text-center text-[11px] font-bold text-emerald-400';
+        btn.disabled = false;
+      }
+    }
+
+    function fillRandomTestWord() {
+      initAudio(); SE.tap();
+      const pool = TEST_WORD_DICT[gameState.wordLength] || TEST_WORD_DICT[5];
+      const used = gameState.players.map(p => p.word).filter(Boolean);
+      const avail = pool.filter(w => !used.includes(w));
+      const list = avail.length > 0 ? avail : pool;
+      const picked = list[Math.floor(Math.random() * list.length)];
+      ui.setupRawWord = picked;
+      document.getElementById('setup-word-input').value = picked;
+      updateSetupPreview(picked);
+    }
+
+    async function confirmPlayerWord() {
+      if (!gameState) return;
+      const display = toHiraganaDisplay(ui.setupRawWord);
+      if (!isValidKanaWord(display) || Array.from(display).length !== gameState.wordLength) return;
+      SE.flip(0);
+
+      if (appMode === 'offline') {
+        const p = gameState.players[ui.setupPlayerIdx];
+        p.word = display;
+        p.baseWord = toBaseWord(display);
+        p.ready = true;
+        ui.setupPlayerIdx++;
+        ui.setupRawWord = '';
+
+        if (ui.setupPlayerIdx < gameState.players.length) {
+          renderSetupScreen();
+          if (offlineConfig.privacyCover) {
+            const nextP = gameState.players[ui.setupPlayerIdx];
+            showCoverOverlay('SECRET SETUP', nextP, `${nextP.name} のワード登録`, '端末を渡して、秘密の言葉を入力してください', () => {
+              document.getElementById('setup-word-input').focus();
+            });
+          }
+        } else {
+          gameState.status = 'playing';
+          gameState.currentTurn = 0;
+          gameState.turnCount = 1;
+          gameState.turnSeq = 1;
+          gameState.log = `${gameState.players[0].name} の番！1文字コールか狙い撃ちを選ぼう。`;
+          lastProcessedActionId = 1;
+          ui.actionTab = 'call';
+          ui.selectedKana = null;
+          ui.snipeTargetId = null;
+          showScreen('game-screen');
+          BGM.start();
+          renderGameScreen();
+          if (offlineConfig.privacyCover) {
+            const p0 = gameState.players[0];
+            showCoverOverlay('GAME START', p0, `${p0.name} の番`, '端末を受け取って開始してください', () => renderGameScreen());
+          }
+        }
+        return;
+      }
+
+      // オンライン：自分のワードをTransactionで登録。全員完了したら自動でplayingへ
+      try {
+        document.getElementById('btn-setup-confirm').disabled = true;
+        const ref = roomDocRef(currentRoomCode);
+        await db.runTransaction(async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists) throw new Error('部屋が見つかりません');
+          const data = snap.data();
+          if (data.status !== 'register') return;
+          const idx = data.players.findIndex(p => p.uid === myUid);
+          if (idx === -1) return;
+          data.players[idx].word = display;
+          data.players[idx].baseWord = toBaseWord(display);
+          data.players[idx].ready = true;
+          data.players[idx].revealed = Array(data.wordLength).fill(false);
+          data.players[idx].penaltyFlags = Array(data.wordLength).fill(false);
+          data.updatedAt = Date.now();
+
+          if (data.players.every(p => p.ready)) {
+            data.status = 'playing';
+            data.currentTurn = 0;
+            data.turnCount = 1;
+            data.turnSeq = (data.turnSeq || 0) + 1;
+            data.log = `${data.players[0].name} の番！1文字コールか狙い撃ちを選ぼう。`;
+            data.lastAction = { actionId: data.turnSeq, type: 'start', actorId: 0 };
+          }
+          tx.set(ref, data);
+        });
+      } catch (e) {
+        showToast(e.message || '登録に失敗しました');
+        document.getElementById('btn-setup-confirm').disabled = false;
+      }
+    }
+
+    /* =========================================================================
+     * 9. メインゲーム画面レンダリング（席順完全固定）
+     * ========================================================================= */
+    function renderGameScreen() {
+      if (!gameState) return;
+      document.getElementById('hdr-room-badge').textContent = appMode === 'online' ? `ROOM ${gameState.roomCode}` : 'お題';
+      document.getElementById('hdr-theme').textContent = gameState.theme;
+      document.getElementById('hdr-meta').textContent = `(${gameState.wordLength}文字 / T${gameState.turnCount})`;
+      document.getElementById('log-bar').textContent = gameState.log || '対局中...';
+
+      const opponentsArea = document.getElementById('opponents-area');
+      const selfArea = document.getElementById('self-area');
+      opponentsArea.innerHTML = '';
+      selfArea.innerHTML = '';
+
+      const mySeat = getMySeat();
+      const curTurn = gameState.currentTurn;
+      const isFinished = gameState.status === 'finished';
+
+      // 席順の完全固定：
+      // ・オンラインモード：相手（mySeat以外）を上部に席順どおり固定、自分（mySeat）を常に一番下に固定
+      // ・オフラインモード：全員を上からプレイヤー1〜4の順で完全固定（手番ハイライトのみ移動）
+      const topPlayers = appMode === 'online'
+        ? gameState.players.filter(p => p.id !== mySeat)
+        : gameState.players;
+      const bottomPlayer = appMode === 'online'
+        ? gameState.players[mySeat]
+        : null;
+
+      topPlayers.forEach(p => {
+        const isTurn = !isFinished && p.id === curTurn;
+        const canPeekSelf = (appMode === 'offline' && isTurn && p.alive);
+        const hiddenCnt = p.revealed.filter(v => !v).length;
+
+        const cardRowHtml = Array.from(p.word).map((ch, idx) => {
+          const isOpen = p.revealed[idx] || !p.alive || isFinished;
+          const penCls = p.penaltyFlags[idx] ? 'penalty-flash' : '';
+          return `
+            <div class="letter-slot ${canPeekSelf ? 'self-slot' : ''} ${isOpen ? 'is-open' : ''} ${penCls}" data-p="${p.id}" data-i="${idx}">
+              <div class="letter-inner">
+                <div class="letter-face letter-back ${canPeekSelf ? 'self-peek' : ''}">${canPeekSelf ? ch : '？'}</div>
+                <div class="letter-face letter-front">${ch}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const box = document.createElement('div');
+        box.className = `player-panel ${!p.alive ? 'is-dead' : ''} ${isTurn ? 'is-turn' : ''}`;
+        box.innerHTML = `
+          <div class="flex items-center justify-between mb-1 leading-none">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0 border border-white/60" style="background:${p.color}"></span>
+              <span class="text-[11px] font-black text-[#f6f1e3] truncate">${p.name}</span>
+              ${isTurn ? '<span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#d9b15f] text-[#14181b] shrink-0">TURN</span>' : ''}
+            </div>
+            <div class="shrink-0">
+              ${p.alive
+                ? `<span class="text-[10px] font-bold text-[#d9b15f]">残${hiddenCnt}</span>`
+                : `<span class="elim-stamp">${p.elimReason || '脱落'}</span>`
+              }
+            </div>
+          </div>
+          <div class="word-row">${cardRowHtml}</div>
+        `;
+        opponentsArea.appendChild(box);
+      });
+
+      if (bottomPlayer) {
+        const p = bottomPlayer;
+        const isTurn = !isFinished && p.id === curTurn;
+        const hiddenCnt = p.revealed.filter(v => !v).length;
+        const selfCardsHtml = Array.from(p.word).map((ch, idx) => {
+          const isOpen = p.revealed[idx] || !p.alive || isFinished;
+          const penCls = p.penaltyFlags[idx] ? 'penalty-flash' : '';
+          return `
+            <div class="letter-slot self-slot ${isOpen ? 'is-open' : ''} ${penCls}" data-p="${p.id}" data-i="${idx}">
+              <div class="letter-inner">
+                <div class="letter-face letter-back self-peek">${ch}</div>
+                <div class="letter-face letter-front">${ch}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        selfArea.innerHTML = `
+          <div class="player-panel is-self ${!p.alive ? 'is-dead' : ''} ${isTurn ? 'is-turn' : ''}">
+            <div class="flex items-center justify-between mb-1 leading-none">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="w-3 h-3 rounded-full shrink-0 border border-white" style="background:${p.color}"></span>
+                <span class="text-xs font-black text-[#f6f1e3] truncate">${p.name} (あなた)</span>
+                ${isTurn ? '<span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#d9b15f] text-[#14181b] shrink-0">TURN</span>' : ''}
+              </div>
+              <div class="shrink-0">
+                ${p.alive
+                  ? `<span class="text-[10px] font-bold text-[#d9b15f]">残${hiddenCnt}伏せ</span>`
+                  : `<span class="elim-stamp">${p.elimReason || '脱落'}</span>`
+                }
+              </div>
+            </div>
+            <div class="word-row">${selfCardsHtml}</div>
+          </div>
+        `;
+      }
+
+      // 下部アクションドック制御
+      document.getElementById('inspect-win-bar').classList.toggle('is-hidden', !isFinished || !ui.winModalHidden);
+      const canAct = !isFinished && isMyTurn() && !isSubmitting;
+      const showWait = !isFinished && !isMyTurn();
+      document.getElementById('wait-turn-bar').classList.toggle('is-hidden', !showWait);
+      document.getElementById('play-controls').classList.toggle('is-hidden', isFinished || showWait);
+
+      if (showWait) {
+        const curName = gameState.players[curTurn]?.name || '相手';
+        document.getElementById('wait-turn-text').textContent = `${curName} のターン…`;
+      } else if (!isFinished) {
+        renderActionPanel();
+      }
+    }
+
+    function renderActionPanel() {
+      const isCall = ui.actionTab === 'call';
+      document.getElementById('tab-btn-call').className = isCall
+        ? 'py-1.5 rounded-lg text-xs font-black border bg-[#d9b15f]/25 border-[#d9b15f] text-[#f6f1e3]'
+        : 'py-1.5 rounded-lg text-xs font-bold border bg-[#1b2429] border-[#d9b15f]/25 text-slate-400';
+      document.getElementById('tab-btn-snipe').className = !isCall
+        ? 'py-1.5 rounded-lg text-xs font-black border bg-[#d94b4b]/30 border-[#d94b4b] text-[#f6f1e3]'
+        : 'py-1.5 rounded-lg text-xs font-bold border bg-[#1b2429] border-[#d9b15f]/25 text-slate-400';
+
+      document.getElementById('panel-call').classList.toggle('is-hidden', !isCall);
+      document.getElementById('panel-snipe').classList.toggle('is-hidden', isCall);
+
+      if (isCall) renderKanaKeyboard();
+      else renderSnipePanel();
+    }
+
+    function renderKanaKeyboard() {
+      const me = gameState.players[gameState.currentTurn];
+      const myHiddenBases = new Set();
+      if (me) {
+        Array.from(me.baseWord).forEach((b, idx) => {
+          if (!me.revealed[idx]) myHiddenBases.add(b);
+        });
+      }
+
+      const kb = document.getElementById('kana-keyboard');
+      kb.innerHTML = '';
+      KANA_KEYS.forEach(k => {
+        const used = gameState.calledKana.includes(k);
+        const selected = ui.selectedKana === k;
+        const isSelfWarn = !used && myHiddenBases.has(k);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `kana-key ${used ? 'used' : ''} ${selected ? 'selected' : ''}`;
+        btn.disabled = used || isAnimating || isSubmitting;
+        btn.innerHTML = `${k}${isSelfWarn ? '<span class="self-warn-dot"></span>' : ''}`;
+        btn.onclick = () => {
+          if (isAnimating || isSubmitting || used) return;
+          SE.tap();
+          ui.selectedKana = (ui.selectedKana === k) ? null : k;
+          renderKanaKeyboard();
+        };
+        kb.appendChild(btn);
+      });
+
+      const confirmBtn = document.getElementById('btn-confirm-call');
+      if (ui.selectedKana) {
+        const warnText = myHiddenBases.has(ui.selectedKana) ? '（⚠自爆あり）' : '';
+        confirmBtn.textContent = isSubmitting ? '送信中...' : `「${ui.selectedKana}」をコールする${warnText}`;
+        confirmBtn.disabled = isAnimating || isSubmitting;
+      } else {
+        confirmBtn.textContent = '文字を選んでください';
+        confirmBtn.disabled = true;
+      }
+    }
+
+    function renderSnipePanel() {
+      const targets = gameState.players.filter(p => p.alive && p.id !== gameState.currentTurn);
+      if (ui.snipeTargetId === null || !targets.some(t => t.id === ui.snipeTargetId)) {
+        ui.snipeTargetId = targets.length > 0 ? targets[0].id : null;
+      }
+
+      const list = document.getElementById('snipe-target-list');
+      list.innerHTML = '';
+      targets.forEach(t => {
+        const active = ui.snipeTargetId === t.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `flex-1 py-1.5 px-2 rounded-lg text-xs font-black border flex items-center justify-center gap-1.5 transition active:scale-95 ${
+          active
+            ? 'bg-[#d94b4b]/30 border-[#d94b4b] text-[#f6f1e3]'
+            : 'bg-[#1b2429] border-[#d9b15f]/25 text-slate-300'
+        }`;
+        btn.innerHTML = `<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${t.color}"></span><span class="truncate">${t.name}</span>`;
+        btn.onclick = () => { SE.tap(); ui.snipeTargetId = t.id; renderSnipePanel(); };
+        list.appendChild(btn);
+      });
+
+      const hintBox = document.getElementById('snipe-hint-preview');
+      const target = gameState.players.find(p => p.id === ui.snipeTargetId);
+      if (target) {
+        const masked = Array.from(target.word).map((ch, idx) => target.revealed[idx] ? ch : '＿').join(' ');
+        hintBox.innerHTML = `<span class="text-[#d9b15f] font-bold">${target.name}</span> のヒント：<strong class="tracking-widest text-[#f6f1e3]">${masked}</strong>`;
+      }
+      updateSnipeValidation();
+    }
+
+    function onSnipeInput(val) { ui.snipeWordRaw = val; updateSnipeValidation(); }
+    function updateSnipeValidation() {
+      const display = toHiraganaDisplay(ui.snipeWordRaw);
+      const ok = ui.snipeTargetId !== null && isValidKanaWord(display) && Array.from(display).length === gameState.wordLength && !isAnimating && !isSubmitting;
+      document.getElementById('btn-confirm-snipe').disabled = !ok;
+    }
+    function switchActionTab(tab) { if (isAnimating) return; SE.tap(); ui.actionTab = tab; renderActionPanel(); }
+
+    /* =========================================================================
+     * 10. 純粋ロジック（コール＆狙い撃ち適用）＋ Transaction送信
+     * ========================================================================= */
+    function applyGameAction(st, action) {
+      const actor = st.players[st.currentTurn];
+      const nextSeq = (st.turnSeq || 0) + 1;
+      st.turnSeq = nextSeq;
+      st.updatedAt = Date.now();
+
+      const lastAction = {
+        actionId: nextSeq,
+        type: action.type,
+        actorId: actor.id,
+        kana: action.kana || null,
+        targetId: action.targetId ?? null,
+        guess: action.guess || null,
+        hits: [],
+        snipeHit: false,
+        penaltyIdx: null,
+        newlyEliminated: []
+      };
+
+      if (action.type === 'call') {
+        const kana = action.kana;
+        if (st.calledKana.includes(kana)) throw new Error('すでにコール済みの文字です');
+        st.calledKana.push(kana);
+
+        const hits = [];
+        st.players.forEach(p => {
+          if (!p.alive) return;
+          Array.from(p.baseWord).forEach((b, idx) => {
+            if (b === kana && !p.revealed[idx]) {
+              p.revealed[idx] = true;
+              hits.push({ pId: p.id, idx });
+            }
+          });
+        });
+        lastAction.hits = hits;
+
+        const newlyElim = [];
+        st.players.forEach(p => {
+          if (p.alive && p.revealed.every(v => v)) {
+            p.alive = false;
+            p.elimReason = 'EXPOSED';
+            newlyElim.push(p.id);
+          }
+        });
+        lastAction.newlyEliminated = newlyElim;
+
+        st.log = hits.length === 0
+          ? `${actor.name} が「${kana}」をコール → 誰も持っていなかった！`
+          : `${actor.name} が「${kana}」をコール → 合計 ${hits.length}枚 オープン！`;
+      } else if (action.type === 'snipe') {
+        const target = st.players[action.targetId];
+        if (!target || !target.alive) throw new Error('ターゲットが無効です');
+        const isHit = toBaseWord(action.guess) === target.baseWord;
+        lastAction.snipeHit = isHit;
+
+        if (isHit) {
+          target.revealed = Array(st.wordLength).fill(true);
+          target.alive = false;
+          target.elimReason = 'SNIPED';
+          lastAction.newlyEliminated = [target.id];
+          st.log = `🎯 ${actor.name} が ${target.name}（「${target.word}」）を狙い撃ちで撃破！`;
+        } else {
+          const hidden = [];
+          actor.revealed.forEach((v, i) => { if (!v) hidden.push(i); });
+          if (hidden.length > 0) {
+            const pick = hidden[Math.floor(Math.random() * hidden.length)];
+            actor.revealed[pick] = true;
+            actor.penaltyFlags[pick] = true;
+            lastAction.penaltyIdx = pick;
+          }
+          st.log = `💨 ${actor.name} の狙い撃ち失敗！ペナルティで1枚オープン！`;
+          if (actor.revealed.every(v => v)) {
+            actor.alive = false;
+            actor.elimReason = 'EXPOSED';
+            lastAction.newlyEliminated = [actor.id];
+            st.log = `💥 ${actor.name} はペナルティで全文字オープンし自滅脱落！`;
+          }
+        }
+      }
+
+      // 勝敗判定
+      const aliveList = st.players.filter(p => p.alive);
+      if (aliveList.length === 1) {
+        st.status = 'finished';
+        st.winner = { type: 'single', winnerId: aliveList[0].id, reason: `${aliveList[0].name} が最後まで生き残りました！` };
+      } else if (aliveList.length === 0) {
+        if (lastAction.newlyEliminated.length === 2 && lastAction.newlyEliminated.includes(actor.id)) {
+          const otherId = lastAction.newlyEliminated.find(id => id !== actor.id);
+          st.status = 'finished';
+          st.winner = { type: 'single', winnerId: otherId, reason: `${actor.name} の自爆により、${st.players[otherId].name} の勝利！` };
+        } else {
+          st.status = 'finished';
+          st.winner = { type: 'draw', winnerId: null, reason: '残りのプレイヤーが同時に全文字オープンとなり引き分け！' };
+        }
+      } else {
+        const n = st.players.length;
+        let next = (st.currentTurn + 1) % n;
+        for (let i = 0; i < n; i++) {
+          if (st.players[next].alive) break;
+          next = (next + 1) % n;
+        }
+        if (next <= st.currentTurn) st.turnCount++;
+        st.currentTurn = next;
+      }
+
+      st.lastAction = lastAction;
+      return st;
+    }
+
+    async function dispatchGameAction(action) {
+      if (!gameState || gameState.status !== 'playing' || isAnimating || isSubmitting || !isMyTurn()) return;
+      const expectedSeq = gameState.turnSeq;
+      const session = gameSessionId;
+
+      if (appMode === 'offline') {
+        try {
+          isSubmitting = true;
+          const cloned = JSON.parse(JSON.stringify(gameState));
+          applyGameAction(cloned, action);
+          gameState = cloned;
+          ui.selectedKana = null;
+          ui.snipeWordRaw = '';
+          document.getElementById('snipe-word-input').value = '';
+          ui.actionTab = 'call';
+          await processLastActionEffects(gameState, session);
+          if (offlineConfig.privacyCover && gameState.status === 'playing') {
+            const nextP = gameState.players[gameState.currentTurn];
+            showCoverOverlay('NEXT TURN', nextP, `${nextP.name} の番`, '端末を渡して、準備ができたらタップしてください', () => renderGameScreen());
+          }
+        } catch (e) {
+          showToast(e.message || 'エラーが発生しました');
+        } finally {
+          if (session === gameSessionId) { isSubmitting = false; renderGameScreen(); }
+        }
+        return;
+      }
+
+      // オンライン：runTransaction で連打・競合を完全防止
+      try {
+        isSubmitting = true;
+        renderGameScreen();
+        const ref = roomDocRef(currentRoomCode);
+        await db.runTransaction(async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists) throw new Error('部屋が見つかりません');
+          const data = snap.data();
+          if (data.status !== 'playing') throw new Error('対局は終了しています');
+          if (data.turnSeq !== expectedSeq) throw new Error('他の操作と競合しました');
+          if (data.players[data.currentTurn]?.uid !== myUid) throw new Error('あなたの手番ではありません');
+          const next = applyGameAction(data, action);
+          tx.set(ref, next);
+        });
+        ui.selectedKana = null;
+        ui.snipeWordRaw = '';
+        document.getElementById('snipe-word-input').value = '';
+        ui.actionTab = 'call';
+      } catch (e) {
+        showToast(e.message || '送信に失敗しました');
+      } finally {
+        if (session === gameSessionId) { isSubmitting = false; renderGameScreen(); }
+      }
+    }
+
+    function executeLetterCall() {
+      if (!ui.selectedKana) return;
+      dispatchGameAction({ type: 'call', kana: ui.selectedKana });
+    }
+
+    function executeSnipe() {
+      const guess = toHiraganaDisplay(ui.snipeWordRaw);
+      if (ui.snipeTargetId === null || !isValidKanaWord(guess) || Array.from(guess).length !== gameState.wordLength) return;
+      dispatchGameAction({ type: 'snipe', targetId: ui.snipeTargetId, guess });
+    }
+
+    /* =========================================================================
+     * 11. 全端末同期アニメーション & SE 再生エンジン（try/finally 保証）
+     * ========================================================================= */
+    async function processLastActionEffects(st, session) {
+      const act = st.lastAction;
+      if (!act || act.actionId <= lastProcessedActionId) {
+        if (st.status === 'finished' && st.winner && !ui.winModalHidden) showWinModal(st);
+        return;
+      }
+      lastProcessedActionId = act.actionId;
+      const fx = document.getElementById('fx-overlay');
+      const actor = st.players[act.actorId];
+
+      try {
+        isAnimating = true;
+        renderGameScreen();
+
+        if (act.type === 'call') {
+          SE.tap();
+          fx.innerHTML = `
+            <div class="call-cutin">
+              <div class="text-[10px] font-bold tracking-widest text-[#d9b15f] mb-1">${actor?.name || ''} CALL</div>
+              <div class="font-serif-title text-5xl font-black text-[#f6f1e3]">「${act.kana}」</div>
+            </div>
+          `;
+          await sleep(550);
+          if (session !== gameSessionId) return;
+          fx.innerHTML = '';
+
+          if (!act.hits || act.hits.length === 0) {
+            SE.whiff();
+            await sleep(300);
+          } else {
+            for (let i = 0; i < act.hits.length; i++) {
+              if (session !== gameSessionId) return;
+              SE.flip(i);
+              await sleep(95);
+            }
+          }
+          if (act.newlyEliminated && act.newlyEliminated.length > 0) {
+            SE.elim();
+            await sleep(350);
+          }
+        } else if (act.type === 'snipe') {
+          const target = st.players[act.targetId];
+          SE.lockOn();
+          fx.innerHTML = `
+            <div class="snipe-stage">
+              <div class="flex justify-center mb-2">
+                <svg viewBox="0 0 64 64" class="w-12 h-12 crosshair-spin" fill="none">
+                  <circle cx="32" cy="32" r="22" stroke="#d94b4b" stroke-width="2.5" stroke-dasharray="8 4"/>
+                  <circle cx="32" cy="32" r="10" stroke="#f6f1e3" stroke-width="2"/>
+                  <line x1="32" y1="4" x2="32" y2="18" stroke="#d94b4b" stroke-width="2.5"/>
+                  <line x1="32" y1="46" x2="32" y2="60" stroke="#d94b4b" stroke-width="2.5"/>
+                  <line x1="4" y1="32" x2="18" y2="32" stroke="#d94b4b" stroke-width="2.5"/>
+                  <line x1="46" y1="32" x2="60" y2="32" stroke="#d94b4b" stroke-width="2.5"/>
+                </svg>
+              </div>
+              <div class="text-[11px] font-bold text-rose-300 tracking-widest mb-1">TARGET: ${target?.name || ''}</div>
+              <div class="font-serif-title text-2xl font-black text-[#f6f1e3] tracking-widest">「${act.guess}」</div>
+            </div>
+          `;
+          await sleep(850);
+          if (session !== gameSessionId) return;
+
+          if (act.snipeHit) {
+            SE.snipeHit();
+            fx.innerHTML = `
+              <div class="snipe-stage" style="border-color:#d9b15f; box-shadow:0 0 50px rgba(217,177,95,0.65);">
+                <div class="font-serif-title text-3xl font-black text-[#d9b15f] tracking-widest mb-1">SNIPED!</div>
+                <div class="text-sm font-black text-[#f6f1e3]">${target?.name || ''} を撃ち抜いた！</div>
+                <div class="text-xs text-slate-300 mt-1">正解：「${target?.word || ''}」</div>
+              </div>
+            `;
+            await sleep(1050);
+          } else {
+            SE.snipeMiss();
+            fx.innerHTML = `
+              <div class="snipe-stage">
+                <div class="font-serif-title text-3xl font-black text-rose-400 tracking-widest mb-1">MISS...</div>
+                <div class="text-xs font-bold text-[#f6f1e3]">外れた！ペナルティで自分のカードが1枚開く！</div>
+              </div>
+            `;
+            await sleep(850);
+          }
+          if (session !== gameSessionId) return;
+          fx.innerHTML = '';
+        }
+
+        if (session !== gameSessionId) return;
+
+        if (st.status === 'finished' && st.winner) {
+          BGM.stop(0.5);
+          SE.win();
+          startConfetti();
+          setModalActive('cover-overlay', false);
+          showWinModal(st);
+        }
+      } finally {
+        if (session === gameSessionId) {
+          fx.innerHTML = '';
+          isAnimating = false;
+          renderGameScreen();
+        }
+      }
+    }
+
+    /* =========================================================================
+     * 12. 決着モーダル・リマッチ・メニュー・サウンド設定
+     * ========================================================================= */
+    function showWinModal(st) {
+      const w = st.winner;
+      if (!w) return;
+      document.getElementById('win-subtitle').textContent = w.type === 'draw' ? 'DRAW GAME' : 'SURVIVOR VICTORY';
+      document.getElementById('win-title').textContent = w.type === 'single' ? `${st.players[w.winnerId].name} の勝利！` : '引き分け！';
+      document.getElementById('win-reason').textContent = w.reason;
+      document.getElementById('win-theme-tag').textContent = `お題：${st.theme}`;
+
+      const list = document.getElementById('win-words-list');
+      list.innerHTML = '';
+      st.players.forEach(p => {
+        const isWinner = w.type === 'single' && w.winnerId === p.id;
+        const statusTag = p.alive
+          ? `<span class="px-1.5 py-0.5 rounded bg-[#d9b15f]/25 border border-[#d9b15f] text-[#d9b15f] text-[9.5px] font-black">${isWinner ? 'WINNER' : 'SURVIVED'}</span>`
+          : `<span class="elim-stamp">${p.elimReason || 'OUT'}</span>`;
+
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 bg-[#152922]/90 border border-[#d9b15f]/20 rounded-lg px-2.5 py-2';
+        row.innerHTML = `
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="w-3 h-3 rounded-full shrink-0" style="background:${p.color}"></span>
+            <span class="text-xs font-bold text-[#f6f1e3] truncate">${p.name}</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="text-sm font-black tracking-wider text-[#f6f1e3]">「${p.word}」</span>
+            ${statusTag}
+          </div>
+        `;
+        list.appendChild(row);
+      });
+
+      const isHostOrOffline = appMode === 'offline' || st.hostUid === myUid;
+      document.getElementById('win-modal-buttons').innerHTML = `
+        ${isHostOrOffline
+          ? `<button type="button" onclick="rematchGame()" class="w-full py-3 rounded-xl bg-gradient-to-r from-[#e7c673] to-[#c49b3f] text-[#14181b] font-black text-sm shadow-lg active:scale-95">同じメンバーでもう一度遊ぶ</button>`
+          : `<div class="py-1.5 text-[11px] font-bold text-slate-400">ホストが次のゲームを開始できます</div>`
+        }
+        <button type="button" onclick="inspectBoardFromWin()" class="w-full py-2.5 rounded-xl bg-[#1b2429] border border-[#d9b15f]/45 text-[#d9b15f] font-bold text-xs active:scale-95">盤面を見る</button>
+        <button type="button" onclick="exitToTitle()" class="w-full py-2 rounded-xl bg-[#1b2429] border border-slate-700 text-slate-300 font-bold text-xs active:scale-95">タイトルへ戻る</button>
+      `;
+
+      setModalActive('win-modal', true);
+    }
+
+    async function rematchGame() {
+      SE.tap();
+      setModalActive('menu-modal', false);
+      if (appMode === 'offline') {
+        startOfflineSetup();
+        return;
+      }
+      if (!gameState || gameState.hostUid !== myUid) return;
+      try {
+        await roomDocRef(currentRoomCode).update({
+          status: 'lobby',
+          winner: null,
+          lastAction: null,
+          calledKana: [],
+          updatedAt: Date.now()
+        });
+      } catch (_) {
+        showToast('ロビーへの復帰に失敗しました');
+      }
+    }
+
+    function inspectBoardFromWin() { SE.tap(); ui.winModalHidden = true; setModalActive('win-modal', false); renderGameScreen(); }
+    function reopenWinModal() { SE.tap(); ui.winModalHidden = false; setModalActive('win-modal', true); renderGameScreen(); }
+
+    function exitToTitle() {
+      detachRoomListener();
+      BGM.stop(0.25);
+      stopConfetti();
+      gameSessionId++;
+      isAnimating = false;
+      isSubmitting = false;
+      gameState = null;
+      currentRoomCode = null;
+      document.getElementById('fx-overlay').innerHTML = '';
+      setModalActive('cover-overlay', false);
+      setModalActive('win-modal', false);
+      setModalActive('menu-modal', false);
+      showScreen('title-screen');
+      renderOfflineSettings();
+      checkSavedRoomForRejoin();
+    }
+
+    function showCoverOverlay(subtitle, player, title, desc, onDismiss) {
+      document.getElementById('cover-subtitle').textContent = subtitle;
+      const badge = document.getElementById('cover-badge');
+      badge.style.background = player.color;
+      badge.textContent = player.name.slice(0, 1);
+      document.getElementById('cover-title').textContent = title;
+      document.getElementById('cover-desc').textContent = desc;
+      coverCallback = onDismiss;
+      setModalActive('cover-overlay', true);
+    }
+
+    function dismissCover() {
+      SE.tap();
+      setModalActive('cover-overlay', false);
+      if (coverCallback) { const cb = coverCallback; coverCallback = null; cb(); }
+    }
+
+    function openMenuModal() {
+      SE.tap();
+      const btns = document.getElementById('menu-modal-buttons');
+      if (appMode === 'online') {
+        document.getElementById('menu-modal-desc').textContent = 'オンライン対局からタイトル画面へ戻りますか？';
+        btns.innerHTML = `
+          ${gameState && gameState.hostUid === myUid ? `<button type="button" onclick="rematchGame()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#e7c673] to-[#c49b3f] text-[#14181b] font-black text-xs active:scale-95">ロビーへ戻してお題を再設定</button>` : ''}
+          <button type="button" onclick="exitToTitle()" class="w-full py-2.5 rounded-xl bg-[#d94b4b] text-white font-black text-xs active:scale-95">タイトル画面へ戻る</button>
+          <button type="button" onclick="closeMenuModal()" class="w-full py-2 rounded-xl text-slate-400 font-bold text-xs">キャンセル</button>
+        `;
+      } else {
+        document.getElementById('menu-modal-desc').textContent = '現在のローカル対局を中断しますか？';
+        btns.innerHTML = `
+          <button type="button" onclick="rematchGame()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#e7c673] to-[#c49b3f] text-[#14181b] font-black text-xs active:scale-95">同じ設定でワード登録から</button>
+          <button type="button" onclick="exitToTitle()" class="w-full py-2.5 rounded-xl bg-[#1b2429] border border-[#d9b15f]/35 text-[#f6f1e3] font-bold text-xs active:scale-95">タイトル画面へ戻る</button>
+          <button type="button" onclick="closeMenuModal()" class="w-full py-2 rounded-xl text-slate-400 font-bold text-xs">キャンセル</button>
+        `;
+      }
+      setModalActive('menu-modal', true);
+    }
+
+    function closeMenuModal() { SE.tap(); setModalActive('menu-modal', false); }
+    function openRulesModal() { SE.tap(); setModalActive('rules-modal', true); }
+    function closeRulesModal() { SE.tap(); setModalActive('rules-modal', false); }
+    function openSettingsModal() { SE.tap(); setModalActive('settings-modal', true); }
+    function closeSettingsModal() { SE.tap(); setModalActive('settings-modal', false); }
+
+    function toggleBgm() {
+      initAudio();
+      audioSettings.bgmEnabled = !audioSettings.bgmEnabled;
+      if (bgmGain && audioCtx) bgmGain.gain.setTargetAtTime(audioSettings.bgmEnabled ? audioSettings.bgmVolume : 0, audioCtx.currentTime, 0.05);
+      if (audioSettings.bgmEnabled) { if (gameState && gameState.status === 'playing') BGM.start(); }
+      else BGM.stop(0.15);
+      updateAudioUI();
+    }
+
+    function toggleSe() {
+      initAudio();
+      audioSettings.seEnabled = !audioSettings.seEnabled;
+      if (seGain && audioCtx) seGain.gain.setTargetAtTime(audioSettings.seEnabled ? audioSettings.seVolume : 0, audioCtx.currentTime, 0.03);
+      if (audioSettings.seEnabled) SE.tap();
+      updateAudioUI();
+    }
+
+    function setBgmVolume(val) {
+      audioSettings.bgmVolume = Number(val) / 100;
+      document.getElementById('bgm-vol-val').textContent = `${val}%`;
+      if (bgmGain && audioCtx && audioSettings.bgmEnabled) bgmGain.gain.setTargetAtTime(audioSettings.bgmVolume, audioCtx.currentTime, 0.04);
+    }
+
+    function setSeVolume(val) {
+      audioSettings.seVolume = Number(val) / 100;
+      document.getElementById('se-vol-val').textContent = `${val}%`;
+      if (seGain && audioCtx && audioSettings.seEnabled) seGain.gain.setTargetAtTime(audioSettings.seVolume, audioCtx.currentTime, 0.04);
+    }
+
+    /* =========================================================================
+     * 13. 起動時初期化
+     * ========================================================================= */
+    window.addEventListener('DOMContentLoaded', () => {
+      renderOfflineSettings();
+      updateAudioUI();
+
+      try {
+        const savedName = localStorage.getItem('ws_playerName');
+        if (savedName) document.getElementById('online-name-input').value = savedName;
+      } catch (_) {}
+
+      const params = new URLSearchParams(window.location.search);
+      const roomParam = (params.get('room') || '').trim().toUpperCase();
+      if (roomParam.length === 4) {
+        document.getElementById('join-code-input').value = roomParam;
+        switchTitleTab('online');
+      }
+
+      initFirebase();
+    });
+  </script>
+</body>
+</html>
